@@ -502,7 +502,14 @@ describe.skipIf(!hasTestDb)('BE2 Increment 3: businesses, categories, search, co
         call(de, 'patch', `/api/businesses/${target.id}`, { version: target.version, phones: [p2] }),
         createBiz(de2, { phones: [p2] }),
       ]);
-      expect([edit.status, create.status].sort()).toEqual([200, 409]);
+      // Either operation may win; exactly one must succeed.
+      expect(
+        (edit.status === 200 && create.status === 409) ||
+        (edit.status === 409 && create.status === 201),
+        `Unexpected edit/create statuses: ${edit.status}/${create.status}`
+      ).toBe(true);
+      const loser = edit.status === 409 ? edit : create;
+      expect(loser.body.code).toBe('DUPLICATE_BLOCKED');
       const p3 = phone();
       const x = await created(de);
       const y = await created(de);

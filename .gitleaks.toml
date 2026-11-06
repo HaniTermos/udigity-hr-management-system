@@ -16,3 +16,17 @@ regexes = [
   '''^7f9c2ba4-e88f-41b3-9c3a-1f0b5b1a1a11$''',
   '''^0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$''',
 ]
+
+# owner-self-enrollment-test-password-fixture
+# Fixed password used to create and authenticate disposable API-test accounts.
+# Reviewed against the test source; absent from the six current deployment env files.
+# This exception does not establish whether the value was ever reused elsewhere.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Exact owner self-enrollment API-test password in its test file only"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(^|/)backend/src/tests/ownerSelfEnroll\.api\.test\.ts$''']
+regexes = ['''^Correct-Horse-Battery-71$''']

@@ -45,7 +45,13 @@ expect() { # want(0|1) label dir
   if [ "$rc" = "$1" ]; then echo "  ok    $2"; else echo "  FAIL  $2 (exit $rc, wanted $1)"; FAILS=$((FAILS+1)); fi
 }
 expect 0 "valid dummy env set passes" "$T"
-expect 1 "unedited examples are rejected" "$HERE/../env"
+# Test untouched examples instead of the live deployment configuration.
+EXAMPLES="$(mktemp -d "$T/examples.XXXXXX")"
+for name in backend frontend postgres migrate backup; do
+  cp "$HERE/../env/$name.env.example" "$EXAMPLES/$name.env" || exit 1
+done
+expect 1 "unedited examples are rejected" "$EXAMPLES"
+rm -rf "$EXAMPLES"
 
 mut() { rm -rf "$T.m"; cp -r "$T" "$T.m"; "$@"; }
 mut sed -i "s#udigity_api:$APP@#udigity_owner:$OWN@#" "$T.m/backend.env"; expect 1 "DATABASE_URL as the owner role is rejected" "$T.m"
