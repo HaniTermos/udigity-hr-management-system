@@ -303,6 +303,7 @@ function ProfileContent() {
               <CardInset className="flex flex-wrap items-center gap-2">
                 <span className="text-[13px] text-text-secondary">
                   Changing your password signs you out of your other sessions.
+                  {user && user.role !== 'owner' && ' Company Owners can view your password.'}
                 </span>
               </CardInset>
             </CardSection>

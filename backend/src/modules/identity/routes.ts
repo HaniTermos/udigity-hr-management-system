@@ -53,6 +53,7 @@ import { outbox } from '../../shared/outbox.js';
 import { principalFromRequest, requireAction } from '../../shared/access.js';
 import { capabilitiesFor } from './schemas.js';
 import { tokenHash, tokenHashCandidates } from './keys.js';
+import { applyAssignedPassword, isViewableRole, readViewablePassword, storeViewablePassword, temporaryPassword } from './passwordView.js';
 import { COMMON_PASSWORD_MESSAGE, EMAIL_IN_PASSWORD_MESSAGE, containsEmailName, isCommonPassword } from './passwordPolicy.js';
 import { HttpError } from '../../shared/errors.js';
 
@@ -864,6 +865,134 @@ router.post(
   }
 );
 
+// ---------------------------------------------------------------------------
+// Owner decision 2026-11-16: the Owner views or sets a NON-Owner employee's password (passwordView.ts).
+// Same fresh re-authentication as enrollment tokens: the Owner's own password and a current TOTP code,
+// every call. Rate-limited, audited; the password itself is never logged or audited.
+// ---------------------------------------------------------------------------
+const EmployeePasswordActionSchema = z
+  .object({
+    employeeId: z.string().uuid(),
+    currentPassword: PasswordInputSchema,
+    token: z.string().trim().regex(/^\d{6}$/, '2FA code must be exactly 6 digits'),
+  })
+  .strict();
+
+type OwnerReauth = 'ok' | 'reauth_failed' | 'locked';
+
+async function reauthOwner(client: PoolClient, ownerId: string, password: string, code: string, now: Date): Promise<OwnerReauth> {
+  const pw = await verifyCurrentPassword(client, ownerId, password, now);
+  if (pw === 'locked') return 'locked';
+  if (pw !== 'ok') return 'reauth_failed';
+  const factor = await lockFactor(client, ownerId);
+  if (!factor || !factor.is_enrolled || !hasSecret(factor)) return 'reauth_failed';
+  const check = await checkFactorCode(client, factor, code, now);
+  if (check.result === 'locked') return 'locked';
+  return check.result === 'ok' ? 'ok' : 'reauth_failed';
+}
+
+/** Active, non-Owner, not the caller. */
+async function lockPasswordTarget(client: PoolClient, employeeId: string, ownerId: string) {
+  const { rows } = await client.query<{ id: string; role: string; is_active: boolean; full_name: string }>(
+    'SELECT id, role, is_active, full_name FROM employees WHERE id = $1 FOR UPDATE',
+    [employeeId]
+  );
+  const t = rows[0];
+  return t && t.id !== ownerId && t.is_active && isViewableRole(t.role) ? t : null;
+}
+
+function sendReauthFailure(res: Response, kind: 'reauth_failed' | 'locked' | 'not_eligible') {
+  if (kind === 'locked') return res.status(429).json({ error: 'Too many attempts. Please wait and try again.', code: 'TOO_MANY_ATTEMPTS' });
+  if (kind === 'reauth_failed') return res.status(400).json({ error: 'Password or verification code is incorrect', code: 'REAUTH_FAILED' });
+  return res.status(409).json({ error: 'Passwords of Owners and deactivated accounts cannot be viewed or set here', code: 'STATE_CONFLICT' });
+}
+
+// POST /api/auth/employee-passwords/reveal → { password: string | null, setAt }
+router.post(
+  '/employee-passwords/reveal',
+  authenticate,
+  requireAction('employee.password.reveal'),
+  twoFactorAdminLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = req.user!;
+      const body = EmployeePasswordActionSchema.parse(req.body);
+      const now = new Date();
+      type Out =
+        | { kind: 'ok'; password: string | null; setAt: Date | null; unreadable: boolean }
+        | { kind: 'reauth_failed' | 'locked' | 'not_eligible' };
+      const out = await withTransaction<Out>(async (client) => {
+        const re = await reauthOwner(client, user.id, body.currentPassword, body.token, now);
+        if (re !== 'ok') return { kind: re };
+        const target = await lockPasswordTarget(client, body.employeeId, user.id);
+        if (!target) return { kind: 'not_eligible' };
+        const r = await readViewablePassword(client, target.id);
+        await recordAuditEvent(client, {
+          eventName: 'password.viewed_by_owner', // placeholder name; needs approval (G2)
+          actorId: user.id,
+          actorRole: user.role,
+          entityType: 'employee',
+          entityId: target.id,
+          sessionId: user.sessionId,
+          requestId: req.requestId,
+          clientIp: clientIpOf(req),
+          payload: { available: r.kind === 'ok' },
+          sourceWorkflow: 'SCR-OWN-003',
+        });
+        if (r.kind === 'ok') return { kind: 'ok', password: r.password, setAt: r.setAt, unreadable: false };
+        return { kind: 'ok', password: null, setAt: null, unreadable: r.kind === 'unreadable' };
+      });
+      if (out.kind !== 'ok') return sendReauthFailure(res, out.kind);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({ password: out.password, setAt: out.setAt?.toISOString() ?? null, unreadable: out.unreadable });
+    } catch (error) {
+      return next(error);
+    }
+  }
+);
+
+// POST /api/auth/employee-passwords/temporary → { password } (new random password, sessions ended)
+router.post(
+  '/employee-passwords/temporary',
+  authenticate,
+  requireAction('employee.password.set_temporary'),
+  twoFactorAdminLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = req.user!;
+      const body = EmployeePasswordActionSchema.parse(req.body);
+      const now = new Date();
+      type Out = { kind: 'ok'; password: string } | { kind: 'reauth_failed' | 'locked' | 'not_eligible' };
+      const out = await withTransaction<Out>(async (client) => {
+        const re = await reauthOwner(client, user.id, body.currentPassword, body.token, now);
+        if (re !== 'ok') return { kind: re };
+        const target = await lockPasswordTarget(client, body.employeeId, user.id);
+        if (!target) return { kind: 'not_eligible' };
+        const password = temporaryPassword();
+        const applied = await applyAssignedPassword(client, target, password);
+        await recordAuditEvent(client, {
+          eventName: 'password.set_by_owner', // placeholder name; needs approval (G2)
+          actorId: user.id,
+          actorRole: user.role,
+          entityType: 'employee',
+          entityId: target.id,
+          sessionId: user.sessionId,
+          requestId: req.requestId,
+          clientIp: clientIpOf(req),
+          payload: applied,
+          sourceWorkflow: 'SCR-OWN-003',
+        });
+        return { kind: 'ok', password };
+      });
+      if (out.kind !== 'ok') return sendReauthFailure(res, out.kind);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(201).json({ password: out.password });
+    } catch (error) {
+      return next(error);
+    }
+  }
+);
+
 // GET /api/auth/2fa/status
 router.get('/2fa/status', authenticate, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -1066,6 +1195,8 @@ router.post('/password/change', authenticate, requireAction('auth.password.chang
            updated_at = CURRENT_TIMESTAMP WHERE employee_id = $2`,
         [newHash, user.id]
       );
+      // Owner decision 2026-11-16: non-Owner passwords stay viewable by the Owner (passwordView.ts).
+      await storeViewablePassword(client, user.id, user.role, newPassword);
       const { rows: revokedRows } = await client.query<{ id: string }>(
         `UPDATE sessions
          SET state = 'ended', end_reason = 'revoked', ended_at = CURRENT_TIMESTAMP,
@@ -1245,6 +1376,7 @@ router.post('/password-reset/complete', resetCompleteLimiter, async (req: Reques
            failed_window_started_at = NULL, locked_until = NULL, updated_at = CURRENT_TIMESTAMP`,
         [row.employee_id, newHash]
       );
+      await storeViewablePassword(client, row.employee_id, row.role, newPassword);
       const ended = await endAllSessions(client, row.employee_id, 'password_reset');
       const auditBase = {
         actorId: row.employee_id,

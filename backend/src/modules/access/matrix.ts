@@ -53,7 +53,10 @@ const ownerOnlyRow = (section: string, note = ''): MatrixRow =>
 /** authz-matrix.md §3 as data. Keys are the matrix action names. */
 export const AUTHZ_MATRIX: Readonly<Record<string, MatrixRow>> = Object.freeze({
   // §3.1 identity (routes allowed while pending 2FA are identity-middleware only; not listed)
-  'auth.password_reset.assist': row('3.1', [O], 'Owner never sees a password', true),
+  'auth.password_reset.assist': row('3.1', [O], 'Sends the reset link only', true),
+  // Owner decision 2026-11-16: the Owner can view / set non-Owner employees' passwords (password + 2FA re-auth, audited).
+  'employee.password.reveal': ownerOnlyRow('3.1', 'Non-Owner targets only; re-auth password + TOTP; audited password.viewed_by_owner'),
+  'employee.password.set_temporary': ownerOnlyRow('3.1', 'Non-Owner targets only; re-auth password + TOTP; ends sessions; audited'),
   'session.revoke': row('3.1', [O], 'Audited session.revoked', true),
   'auth.session.revoke_all': row('3.1', ALL, 'Own sessions only (CR1-03); BL-06'),
   'auth.password.change': row('3.1', ALL, 'Own; current password required; ends other sessions (V-01)'),

@@ -117,7 +117,9 @@ Context-limited items never appear in general business search (Table RT rule 4).
 | `auth.2fa.recovery.use` | Own (pending) | N | N | N | **DEMO** (OQ-12: 10 codes) |
 | `auth.me`, `auth.logout`, `auth.2fa.status` | Own | Own | Own | Own | Allowed while pending |
 | `auth.password.change` | Own | Own | Own | Own | Needs the current password. Ends other sessions. Route guard `requireAction('auth.password.change')` and code-matrix row added 2026-10-26 (V-01, BE-LEAD). A pending Owner is refused by `authenticate` (R11-a) |
-| `auth.password_reset.assist` | Y | N | N | N | The Owner never sees a password (SEQ-02) |
+| `auth.password_reset.assist` | Y | N | N | N | Sends the reset link (SEQ-02) |
+| `employee.password.reveal` | Y | N | N | N | Owner decision 2026-11-16 (replaces "the Owner never sees a password"): current password of an active non-Owner employee. Re-auth with own password + TOTP every call; audited `password.viewed_by_owner`; never grantable |
+| `employee.password.set_temporary` | Y | N | N | N | Owner decision 2026-11-16: new random password for an active non-Owner employee; ends their sessions, voids open links; same re-auth; audited `password.set_by_owner`; never grantable |
 | `session.revoke` (others) | Y | N | N | N | Audited `session.revoked` |
 | `auth.session.revoke_all` | Own | Own | Own | Own | Ends every own session (CR1-03 "Sign out of all devices"). Added BL-06 (BE1-R4), as declared |
 | `employee.issue_2fa_enrollment_token` | Y | N | N | N | AU-8: one-time enrollment token for another Owner. Added BL-06, as declared |

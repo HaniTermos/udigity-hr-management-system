@@ -24,6 +24,7 @@ import {
 import { requestPasswordReset } from '@/lib/api/identity';
 import type { Role } from '@/lib/api/types';
 import { AttendanceEmployeeSchedule } from './AttendanceEmployeeSchedule';
+import { EmployeePasswordDialog, type PasswordDialogMode } from './EmployeePasswordDialog';
 import { formatClock, formatRoleName, ROLE_OPTIONS } from './format';
 
 /** Role picker options: the server's role list by display name; the four built-in roles until it loads. */
@@ -99,6 +100,7 @@ function EmployeeForm({
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [roleOpen, setRoleOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [passwordMode, setPasswordMode] = useState<PasswordDialogMode | null>(null);
 
   async function handleSendReset() {
     if (!employee) return;
@@ -252,8 +254,29 @@ function EmployeeForm({
             )}
           </div>
           <p className="text-xs text-text-muted leading-relaxed">
-            Send reset link queues an email; you never see the password. Delivery failures appear in Delivery monitor.
+            Send reset link queues an email; delivery failures appear in Delivery monitor.
           </p>
+        </section>
+      )}
+
+      {employee && employee.role !== 'owner' && employee.isActive && (
+        <section className="space-y-3 pt-4 border-t border-border-subtle" aria-labelledby="emp-password">
+          <div>
+            <h3 id="emp-password" className="ds-overline text-text-secondary">
+              Password
+            </h3>
+            <p className="text-xs text-text-muted mt-1">
+              View the current password, or set a new temporary one to hand over. Both ask for your password and authenticator code, and are recorded in the audit log.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" onClick={() => setPasswordMode('reveal')} leadingIcon={<Icon name="lock" size={16} />}>
+              Show password
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setPasswordMode('temporary')}>
+              Set temporary password…
+            </Button>
+          </div>
         </section>
       )}
 
@@ -292,6 +315,7 @@ function EmployeeForm({
               onClose();
             }}
           />
+          <EmployeePasswordDialog employee={employee} mode={passwordMode} onClose={() => setPasswordMode(null)} onSaved={onSaved} />
           <StatusDialog
             employee={employee}
             isOpen={deactivateOpen}

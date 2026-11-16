@@ -7,20 +7,19 @@
  *
  * For an active, non-Owner employee: sets a random temporary password (printed ONCE to this terminal, nothing is
  * logged elsewhere), clears any sign-in lockout, voids outstanding invitation / reset links (so an old link cannot
- * overwrite it), ends the employee's sessions and records `password.set_by_operator` in the audit log.
- * The employee signs in with it and changes it in Profile.
+ * overwrite it), ends the employee's sessions and records `password.set_by_operator` in the audit log. Like every
+ * non-Owner password it is also viewable by the Owner in the app (passwordView.ts).
+ * The same action is available to the Owner in the app (Employees > employee > Set temporary password).
  *
  * Owners are refused: they use the reset link from the sign-in page, or bootstrap.ts for 2FA recovery.
- * The email-based invitation / reset link stays the default; use this only when email is not an option.
  */
-import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
 import type { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../db/pool.js';
-import { config } from '../../config/index.js';
 import { recordAuditEvent } from '../admin/audit.js';
-import { endAllSessions } from './sessions.js';
+import { applyAssignedPassword, temporaryPassword } from './passwordView.js';
+
+export { temporaryPassword };
 
 export interface EmployeePasswordArgs {
   email?: string;
@@ -36,20 +35,6 @@ export function parseEmployeePasswordArgs(argv: string[]): EmployeePasswordArgs 
     else throw new Error(`Unknown argument ${a}`);
   }
   return out;
-}
-
-/** No look-alike characters (0/o, 1/l/i), so it can be read out or copied by hand. */
-const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-
-/** Four groups of five (e.g. `k7mpq-x3vtr-…`): ~99 bits of entropy, 23 characters, well under bcrypt's 72 bytes. */
-export function temporaryPassword(): string {
-  const groups: string[] = [];
-  for (let g = 0; g < 4; g++) {
-    let s = '';
-    for (let i = 0; i < 5; i++) s += ALPHABET[crypto.randomInt(ALPHABET.length)];
-    groups.push(s);
-  }
-  return groups.join('-');
 }
 
 export interface EmployeePasswordResult {
@@ -69,7 +54,6 @@ export async function setTemporaryPassword(args: EmployeePasswordArgs): Promise<
   if (!reason) throw new Error('--reason is required (why email is not used, e.g. "handed over in person")');
 
   const password = temporaryPassword();
-  const hash = await bcrypt.hash(password, config.password.bcryptRounds);
 
   return withTransaction(async (client: PoolClient) => {
     const { rows } = await client.query<{ id: string; email: string; full_name: string; role: string; is_active: boolean }>(
@@ -83,29 +67,16 @@ export async function setTemporaryPassword(args: EmployeePasswordArgs): Promise<
       throw new Error('Owners are not handled here: use the reset link on the sign-in page, or bootstrap.ts for 2FA recovery.');
     }
 
-    await client.query(
-      `INSERT INTO credentials (employee_id, password_hash) VALUES ($1, $2)
-       ON CONFLICT (employee_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, failed_count = 0,
-         failed_window_started_at = NULL, locked_until = NULL, updated_at = CURRENT_TIMESTAMP`,
-      [emp.id, hash]
-    );
-    // An invitation or reset link issued earlier must not overwrite the password handed over now.
-    const superseded = await client.query(
-      `UPDATE security_tokens SET superseded_at = CURRENT_TIMESTAMP
-       WHERE employee_id = $1 AND purpose IN ('password_reset', 'credential_setup')
-         AND used_at IS NULL AND superseded_at IS NULL`,
-      [emp.id]
-    );
-    const ended = await endAllSessions(client, emp.id, 'password_reset');
+    const applied = await applyAssignedPassword(client, emp, password);
     await recordAuditEvent(client, {
       eventName: 'password.set_by_operator', // placeholder name; needs approval (G2)
       entityType: 'employee',
       entityId: emp.id,
       reason: reason.slice(0, 500),
-      payload: { via: 'cli', endedSessions: ended.length, linksRevoked: superseded.rowCount ?? 0 },
+      payload: { via: 'cli', ...applied },
       sourceWorkflow: SOURCE,
     });
-    return { employeeId: emp.id, email: emp.email, fullName: emp.full_name, password, endedSessions: ended.length };
+    return { employeeId: emp.id, email: emp.email, fullName: emp.full_name, password, endedSessions: applied.endedSessions };
   });
 }
 

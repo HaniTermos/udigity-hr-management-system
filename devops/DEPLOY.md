@@ -256,9 +256,19 @@ docker compose -f docker-compose.prod.yml run --rm backend \
   node dist/modules/identity/bootstrap.js --encrypt-existing
 ```
 
+**Viewable employee passwords (Owner decision 2026-11-16).** Every password set for a non-Owner employee (invitation,
+reset link, change in Profile, temporary password) is also stored AES-256-GCM encrypted with `TOTP_ENC_KEY`. In
+Employees → employee → **Password**, the Owner can **Show password** or **Set temporary password…**. Both ask for the
+Owner's own password and authenticator code each time, and both are audited. Owners' own passwords are never viewable.
+Passwords set before this release show as "not viewable yet" until they are set again. Anyone with both a database
+dump and `TOTP_ENC_KEY` can read these passwords, so keep that key out of backups, chat and the repository. Changing
+`TOTP_ENC_KEY` without listing the old key in `TOTP_ENC_PREVIOUS_KEYS` makes the stored copies unreadable (the Owner
+then sets a temporary password).
+
 **Employee access without email.** The default is the emailed invitation / reset link (section 10). When email is
-not an option, the operator can give an **existing, active, non-Owner** employee a temporary password from the
-terminal. Create the employee in the app first (Employees → Add), then:
+not an option, the Owner can use **Set temporary password…** in the app, or the operator can give an **existing,
+active, non-Owner** employee a temporary password from the terminal. Create the employee in the app first
+(Employees → Add), then:
 
 ```sh
 docker compose -f docker-compose.prod.yml run --rm backend \

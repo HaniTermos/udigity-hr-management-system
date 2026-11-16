@@ -15,6 +15,7 @@ import { openItemsFor as dealsOpenItemsFor, openItemsForMany as dealsOpenItemsFo
 import { openItemsFor as projectsOpenItemsFor, openItemsForMany as projectsOpenItemsForMany } from '../projects/service.js';
 import { invalidateCredentialsForReactivation, issueCredentialSetup, securitySummaries } from '../identity/service.js';
 import { openWorkFor as attendanceOpenWork } from '../attendance/service.js';
+import { clearViewablePassword, isViewableRole } from '../identity/passwordView.js';
 import * as repo from './repo.js';
 import { ROLES } from './schemas.js';
 import type {
@@ -317,6 +318,8 @@ export async function updateEmployee(
       aggregateId: id,
       payload: { fromRole: target.role, toRole: updated.role },
     });
+    // An Owner's password is never viewable: drop the stored copy on promotion to Owner.
+    if (!isViewableRole(updated.role)) await clearViewablePassword(ctx.tx, id);
   }
   return { kind: 'ok', employee: (await withSecurity(ctx.tx, [updated]))[0], roleChanged };
 }

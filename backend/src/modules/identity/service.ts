@@ -59,7 +59,7 @@ export async function invalidateCredentialsForReactivation(
   const unusable = await bcrypt.hash(generateToken(), config.password.bcryptRounds);
   const pw = await tx.query(
     `UPDATE credentials SET password_hash = $2, failed_count = 0, failed_window_started_at = NULL, locked_until = NULL,
-            updated_at = CURRENT_TIMESTAMP
+            view_ciphertext = NULL, view_key_id = NULL, view_set_at = NULL, updated_at = CURRENT_TIMESTAMP
       WHERE employee_id = $1`,
     [employeeId, unusable]
   );

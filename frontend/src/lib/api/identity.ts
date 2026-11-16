@@ -96,3 +96,23 @@ export interface IssuedEnrollmentToken {
 export async function issueEnrollmentToken(input: IssueEnrollmentTokenInput): Promise<IssuedEnrollmentToken> {
   return api.post<IssuedEnrollmentToken>(identityPaths.enrollmentTokens, input);
 }
+
+/** Owner re-authentication for viewing / setting a non-Owner employee's password. */
+export type EmployeePasswordInput = IssueEnrollmentTokenInput;
+
+export interface RevealedPassword {
+  /** null when no viewable copy exists (set before the feature, or unreadable after a key change). */
+  password: string | null;
+  setAt: string | null;
+  unreadable: boolean;
+}
+
+/** `POST /employee-passwords/reveal`: the employee's current password (audited). */
+export async function revealEmployeePassword(input: EmployeePasswordInput): Promise<RevealedPassword> {
+  return api.post<RevealedPassword>('/api/auth/employee-passwords/reveal', input);
+}
+
+/** `POST /employee-passwords/temporary`: new random password; the employee's sessions end (audited). */
+export async function setTemporaryEmployeePassword(input: EmployeePasswordInput): Promise<{ password: string }> {
+  return api.post<{ password: string }>('/api/auth/employee-passwords/temporary', input);
+}
