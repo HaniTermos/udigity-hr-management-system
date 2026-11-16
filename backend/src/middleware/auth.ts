@@ -18,7 +18,16 @@ export interface AuthenticatedUser {
   id: string;
   email: string;
   fullName: string;
+  /**
+   * The role this request runs as. `authenticate` sets the PRIMARY role (`employees.role`); `requireAction`
+   * then narrows it to the most capable of `roles` that allows the route's action (multi-role, 999_staff_roles_multi).
+   */
   role: Role;
+  /**
+   * Every role the employee holds: primary first, then the additional roles (`employee_roles`). Always set by
+   * `authenticate`; optional only so hand-built users (tests) default to `[role]`.
+   */
+  roles?: Role[];
   department?: string;
   jobTitle?: string;
   isPending2FA: boolean;
@@ -54,6 +63,7 @@ interface SessionRow {
   email: string;
   full_name: string;
   role: Role;
+  extra_roles: Role[] | null;
   department: string;
   job_title: string;
   is_active: boolean;
@@ -85,7 +95,9 @@ export function createAuthenticate(deps: AuthDeps) {
                (s.rotated_from IS NOT NULL AND EXISTS (
                   SELECT 1 FROM two_factor_factors f
                    WHERE f.employee_id = e.id AND f.factor_type = 'totp' AND f.is_enrolled = true)) AS second_factor_verified,
-               e.id AS employee_id, e.email, e.full_name, e.role, e.department, e.job_title, e.is_active
+               e.id AS employee_id, e.email, e.full_name, e.role, e.department, e.job_title, e.is_active,
+               ARRAY(SELECT er.role_id FROM employee_roles er
+                      WHERE er.employee_id = e.id AND er.role_id <> e.role ORDER BY er.role_id) AS extra_roles
         FROM sessions s
         JOIN employees e ON s.employee_id = e.id
         WHERE s.token_hash = ANY($1::text[])
@@ -148,6 +160,8 @@ export function createAuthenticate(deps: AuthDeps) {
         email: session.email,
         fullName: session.full_name,
         role: session.role,
+        // An Owner never combines roles (999_staff_roles_multi): ignore any stray row.
+        roles: session.role === 'owner' ? ['owner'] : [session.role, ...(session.extra_roles ?? [])],
         department: session.department,
         jobTitle: session.job_title,
         isPending2FA: session.state !== 'active',
@@ -201,7 +215,7 @@ export function requireRole(allowedRoles: Role[]) {
       return res.status(401).json({ error: 'Authentication required', code: 'UNAUTHENTICATED' });
     }
 
-    if (!allowedRoles.includes(req.user.role)) {
+    if (!(req.user.roles ?? [req.user.role]).some((r) => allowedRoles.includes(r))) {
       return res.status(403).json({ error: 'Permission denied', code: 'FORBIDDEN_ROLE' });
     }
 

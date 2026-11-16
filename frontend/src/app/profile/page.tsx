@@ -100,7 +100,9 @@ function ProfileContent() {
 
   const fullName = employee?.fullName ?? user?.fullName ?? '';
   const email = employee?.email ?? user?.email ?? '';
-  const roleLabel = ROLE_LABEL[employee?.role ?? user?.role ?? ''] ?? '';
+  // Multi-role: every role held, e.g. "Call Center + Data Entry".
+  const heldRoles = employee?.roles ?? user?.roles ?? [employee?.role ?? user?.role ?? ''];
+  const roleLabel = heldRoles.filter(Boolean).map((r) => ROLE_LABEL[r] ?? r.replace(/_/g, ' ')).join(' + ');
   const phone = phoneDraft ?? employee?.phone ?? '';
   const dirty = phoneDraft !== null && phoneDraft !== (employee?.phone ?? '');
 

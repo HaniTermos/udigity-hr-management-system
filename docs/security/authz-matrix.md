@@ -263,6 +263,17 @@ The Owner may create roles beyond the four above (e.g. `human_resources`) in the
 | Cache | Loaded from the database at startup (`init` → `DynamicRoleCache.attach`), reloaded only **after** a role command has committed (a rolled-back command leaves no grant), refreshed every 30 s in other API/worker processes. Permission updates end every holder session (`sessions.state = ended`) |
 | Audit | `role.created`, `role.updated`, `role.permissions_updated` (before/after grant lists, sessions revoked), `role.deleted` |
 
+### 3.12 Several roles per employee (Owner decision 2026-11-16; migration 999_staff_roles_multi)
+
+| Rule | Behaviour |
+|------|-----------|
+| Model | `employees.role` is the **main** role; `employee_roles` holds the **additional** roles (system or custom). The Owner role is never combined: it is never an additional role and an Owner holds none (DB check + 400 `VALIDATION_ERROR` on `additionalRoles`). Promotion to Owner drops the additional roles |
+| Route check | `requireAction` tries the held roles in the order Owner, Data Entry, Call Center, Developer, then custom roles; the first that allows the action is the role the request runs as (`req.user.role`), so module rules for that role apply. None allows → 403 as today |
+| Engine | `check` / `checkMany` / `scopeFilter` evaluate each held role that holds the action exactly as a single-role principal and **union** the result: any allow wins; level owner > full > context_limited; filters are OR-ed |
+| Capabilities | `/me` capabilities = union over the held roles; `/me` returns `roles` |
+| "Who is an X" | Lookups and filters by role (Call Center agents to assign, Developers to pick, attendee pickers, employee list filter, role usage counts, session revocation on grant change) match the main or an additional role |
+| Changes | Any change to the roles held is audited (`account.role_changed` with before/after main and additional roles) and ends the employee's sessions (E-02) |
+
 ---
 
 ## 4. Required tests (per module, before DONE)

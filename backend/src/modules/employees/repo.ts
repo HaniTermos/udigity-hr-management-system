@@ -6,6 +6,7 @@ import type { Queryable } from '../../db/pool.js';
 import type { Role } from '../../middleware/auth.js';
 import { SqlParams } from '../../shared/sql.js';
 import { orderByClause, pageClause } from '../../shared/pagination.js';
+import { holdsRoleSql } from '../../shared/roleSql.js';
 import type { EmployeeDto, EmployeeListQuery } from './schemas.js';
 
 export interface EmployeeRecord {
@@ -13,6 +14,8 @@ export interface EmployeeRecord {
   email: string;
   full_name: string;
   role: Role;
+  /** Additional roles (employee_roles, 999_staff_roles_multi), sorted by id; never contains `role`. */
+  extra_roles: Role[];
   phone: string | null;
   department: string | null;
   job_title: string | null;
@@ -22,14 +25,19 @@ export interface EmployeeRecord {
   updated_at: Date;
 }
 
-const COLUMNS = 'id, email, full_name, role, phone, department, job_title, is_active, version, created_at, updated_at';
+const COLUMNS =
+  'id, email, full_name, role, phone, department, job_title, is_active, version, created_at, updated_at, ' +
+  'ARRAY(SELECT er.role_id FROM employee_roles er WHERE er.employee_id = employees.id AND er.role_id <> employees.role ORDER BY er.role_id) AS extra_roles';
 
 export function toDto(r: EmployeeRecord): EmployeeDto {
+  const additionalRoles = r.role === 'owner' ? [] : (r.extra_roles ?? []);
   return {
     id: r.id,
     email: r.email,
     fullName: r.full_name,
     role: r.role,
+    additionalRoles,
+    roles: [r.role, ...additionalRoles],
     phone: r.phone,
     department: r.department,
     jobTitle: r.job_title,
@@ -57,7 +65,8 @@ export async function list(db: Queryable, q: EmployeeListQuery): Promise<{ rows:
     const like = p.add(`%${q.q.toLowerCase().replace(/[%_\\]/g, '\\$&')}%`);
     where.push(`(LOWER(full_name) LIKE ${like} OR LOWER(email) LIKE ${like})`);
   }
-  if (q.role) where.push(`role = ${p.add(q.role)}`);
+  // Multi-role: the filter matches the primary role or any additional role.
+  if (q.role) where.push(holdsRoleSql('employees', `${p.add(q.role)}::text`));
   if (q.status === 'active') where.push('is_active = true');
   if (q.status === 'deactivated') where.push('is_active = false');
   const w = where.join(' AND ');
@@ -114,6 +123,21 @@ export async function setActive(db: Queryable, id: string, version: number, isAc
     [id, version, isActive]
   );
   return rows[0] ?? null;
+}
+
+/**
+ * Replaces the additional roles of an employee (the primary role is never stored here). Returns true when the
+ * stored set changed.
+ */
+export async function setExtraRoles(db: Queryable, id: string, roles: readonly Role[]): Promise<boolean> {
+  const removed = await db.query('DELETE FROM employee_roles WHERE employee_id = $1 AND NOT (role_id = ANY($2::text[]))', [id, roles]);
+  const added = roles.length
+    ? await db.query(
+        `INSERT INTO employee_roles (employee_id, role_id) SELECT $1, r FROM unnest($2::text[]) AS r ON CONFLICT DO NOTHING`,
+        [id, roles]
+      )
+    : { rowCount: 0 };
+  return (removed.rowCount ?? 0) + (added.rowCount ?? 0) > 0;
 }
 
 /** Locks every active Owner row (last-active-Owner guard). */

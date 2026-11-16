@@ -1,0 +1,155 @@
+# Mailu 2024.06 mail server for team.udigity.com, on the same VPS as the HR system (see devops/mail/README.md).
+# Rendered by hand from Mailu's official setup template (setup/flavors/compose/docker-compose.yml, branch 2024.06):
+#   - front publishes ONLY the mail ports on the public IP; its HTTP side is on 127.0.0.1:8081 behind the host nginx
+#     (the host nginx already owns 80/443 for the other sites). TLS_FLAVOR=mail: TLS on the mail ports with the
+#     certificate certbot issues for mail.udigity.com (copied into ./certs by the renewal hook).
+#   - resolver (unbound) on, antivirus off (outgoing HR mail does not need it; saves ~1.5 GB RAM), webmail = roundcube.
+# Lives on the server in /opt/mailu next to mailu.env (secrets; never committed).
+
+services:
+  redis:
+    image: redis:alpine
+    restart: always
+    volumes:
+      - "/opt/mailu/redis:/data"
+    depends_on:
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  front:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}nginx:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-front
+    ports:
+      - "127.0.0.1:8081:80"
+      - "185.172.57.62:25:25"
+      - "185.172.57.62:465:465"
+      - "185.172.57.62:587:587"
+      - "185.172.57.62:993:993"
+    networks:
+      - default
+      - webmail
+    volumes:
+      - "/opt/mailu/certs:/certs"
+      - "/opt/mailu/overrides/nginx:/overrides:ro"
+    depends_on:
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  resolver:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}unbound:${MAILU_VERSION:-2024.06}
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-resolver
+    restart: always
+    networks:
+      default:
+        ipv4_address: 192.168.203.254
+
+  admin:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}admin:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-admin
+    volumes:
+      - "/opt/mailu/data:/data"
+      - "/opt/mailu/dkim:/dkim"
+    depends_on:
+      - redis
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  imap:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}dovecot:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-imap
+    volumes:
+      - "/opt/mailu/mail:/mail"
+      - "/opt/mailu/overrides/dovecot:/overrides:ro"
+    networks:
+      - default
+    depends_on:
+      - front
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  smtp:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}postfix:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-smtp
+    volumes:
+      - "/opt/mailu/mailqueue:/queue"
+      - "/opt/mailu/overrides/postfix:/overrides:ro"
+    depends_on:
+      - front
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  antispam:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}rspamd:${MAILU_VERSION:-2024.06}
+    hostname: antispam
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-antispam
+    networks:
+      - default
+    volumes:
+      - "/opt/mailu/filter:/var/lib/rspamd"
+      - "/opt/mailu/overrides/rspamd:/overrides:ro"
+    depends_on:
+      - front
+      - redis
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  webmail:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}webmail:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-webmail
+    volumes:
+      - "/opt/mailu/webmail:/data"
+      - "/opt/mailu/overrides/roundcube:/overrides:ro"
+    networks:
+      - webmail
+    depends_on:
+      - front
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 192.168.203.0/24
+  webmail:
+    driver: bridge

@@ -19,7 +19,7 @@ import { getEmployeeContact, getEmployeeStatus } from '../employees/service.js';
 
 export function principalOf(ctx: CommandContext): Principal {
   if (ctx.actor.kind !== 'employee') throw new Error('principalOf: system actor');
-  return { employeeId: ctx.actor.employeeId, role: ctx.actor.role, sessionState: ctx.actor.sessionState };
+  return { employeeId: ctx.actor.employeeId, role: ctx.actor.role, roles: ctx.actor.roles, sessionState: ctx.actor.sessionState };
 }
 
 export function actorIdOf(ctx: CommandContext): string | null {
@@ -44,7 +44,7 @@ export function requireOwner(ctx: CommandContext): void {
 /** An active employee with the given role, else 400 (field-level, no data about the employee). */
 export async function assertActiveEmployee(db: Queryable, id: string, field: string, role?: Role): Promise<void> {
   const s = await getEmployeeStatus(db, id);
-  if (!s || !s.isActive || (role && s.role !== role)) {
+  if (!s || !s.isActive || (role && !s.roles.includes(role))) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'Validation failed', {
       [field]: [role ? `Must be an active ${role.replace('_', ' ')}` : 'Must be an active employee'],
     });

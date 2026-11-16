@@ -37,12 +37,12 @@ export async function employees(db: Queryable, ids: readonly (string | null)[]):
 }
 
 /** BE1 service op (exists). */
-export async function employeeStatus(db: Queryable, id: string): Promise<{ id: string; role: Role; isActive: boolean } | null> {
+export async function employeeStatus(db: Queryable, id: string): Promise<{ id: string; role: Role; roles: Role[]; isActive: boolean } | null> {
   return getEmployeeStatus(db, id);
 }
 
-/** Active Call Center agent or Owner (follow-up responsible, B3-Q04 / design §7). */
+/** Active Call Center agent or Owner (follow-up responsible, B3-Q04 / design §7). Any held role counts. */
 export async function isActiveCallingUser(db: Queryable, id: string, roles: readonly Role[] = ['call_center', 'owner']): Promise<boolean> {
   const s = await employeeStatus(db, id);
-  return Boolean(s && s.isActive && roles.includes(s.role));
+  return Boolean(s && s.isActive && s.roles.some((r) => roles.includes(r)));
 }

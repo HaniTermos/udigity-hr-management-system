@@ -14,7 +14,7 @@ import { useMyTargets, useMyWorkList, useToday } from '@/components/attendance/h
 import { useAuth } from '@/lib/auth';
 import { useCompanyTime } from '@/lib/hooks/useCompanyTime';
 
-import { formatRoleName } from '@/components/owner/format';
+import { formatRoles } from '@/components/owner/format';
 import { Button } from '@/components/ui/Button';
 import { openSessionMessage } from '@/lib/attendance/openSessionMessage';
 
@@ -50,7 +50,7 @@ export default function MyDayPage() {
           <h1 className="text-2xl font-semibold leading-8 text-text-primary">My Day</h1>
           <p className="text-sm text-text-secondary">
             {today.data ? dayLabel(today.data.date) : '—'}
-            {user ? ` · ${formatRoleName(user.role)}` : ''}
+            {user ? ` · ${formatRoles(user.roles, user.role)}` : ''}
           </p>
         </div>
 

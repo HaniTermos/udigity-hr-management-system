@@ -53,6 +53,7 @@ import { outbox } from '../../shared/outbox.js';
 import { principalFromRequest, requireAction } from '../../shared/access.js';
 import { capabilitiesFor } from './schemas.js';
 import { tokenHash, tokenHashCandidates } from './keys.js';
+import { HELD_ROLES_SQL } from '../../shared/roleSql.js';
 import { applyAssignedPassword, isViewableRole, readViewablePassword, storeViewablePassword, temporaryPassword } from './passwordView.js';
 import { COMMON_PASSWORD_MESSAGE, EMAIL_IN_PASSWORD_MESSAGE, containsEmailName, isCommonPassword } from './passwordPolicy.js';
 import { HttpError } from '../../shared/errors.js';
@@ -203,7 +204,14 @@ router.post('/login', loginPairLimiter, loginIpLimiter, async (req: Request, res
         full_name: string;
         role: 'owner' | 'data_entry' | 'call_center' | 'developer';
         is_active: boolean;
-      }>('SELECT id, email, full_name, role, is_active FROM employees WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
+        roles: string[];
+      }>(
+        `SELECT id, email, full_name, role, is_active,
+                ARRAY[role::text] || ARRAY(SELECT er.role_id::text FROM employee_roles er
+                                            WHERE er.employee_id = employees.id AND er.role_id <> employees.role) AS roles
+           FROM employees WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+        [email]
+      );
       const employee = empRows[0];
 
       const { rows: credRows } = employee
@@ -271,8 +279,9 @@ router.post('/login', loginPairLimiter, loginIpLimiter, async (req: Request, res
         // FX-ACCESS-R1: any account with an enrolled factor verifies it at sign-in, so its sessions
         // can run the grantable admin rows a custom role holds (registerSecondFactorVerifier).
         state = 'pending_2fa_verification';
-      } else if (!SYSTEM_ROLES.has(employee.role)) {
-        // A custom-role holder with an open enrollment token (issued by an Owner) enrols at sign-in.
+      } else if ((employee.roles ?? [employee.role]).some((r) => !SYSTEM_ROLES.has(r))) {
+        // A custom-role holder (primary or additional role) with an open enrollment token (issued by an Owner)
+        // enrols at sign-in.
         const { rows: t } = await client.query<{ id: string }>(
           `SELECT id FROM security_tokens WHERE employee_id = $1 AND purpose = 'two_factor_enrollment'
              AND used_at IS NULL AND superseded_at IS NULL AND expires_at > $2 LIMIT 1`,
@@ -820,15 +829,15 @@ router.post(
         if (check.result === 'locked') return { kind: 'locked' };
         if (check.result !== 'ok') return { kind: 'reauth_failed' };
 
-        const { rows } = await client.query<{ role: string; is_active: boolean; is_enrolled: boolean | null }>(
-          `SELECT e.role, e.is_active, f.is_enrolled FROM employees e
+        const { rows } = await client.query<{ role: string; roles: string[]; is_active: boolean; is_enrolled: boolean | null }>(
+          `SELECT e.role, ${HELD_ROLES_SQL} AS roles, e.is_active, f.is_enrolled FROM employees e
            LEFT JOIN two_factor_factors f ON f.employee_id = e.id AND f.factor_type = 'totp'
            WHERE e.id = $1 FOR UPDATE OF e`,
           [body.employeeId]
         );
         const target = rows[0];
-        // FX-ACCESS-R1: Owners and custom-role holders (never the three other system roles).
-        const eligibleRole = target && (target.role === 'owner' || !SYSTEM_ROLES.has(target.role));
+        // FX-ACCESS-R1: Owners and custom-role holders, primary or additional (never only the three other system roles).
+        const eligibleRole = target && (target.role === 'owner' || target.roles.some((r) => !SYSTEM_ROLES.has(r)));
         if (!target || body.employeeId === user.id || !eligibleRole || !target.is_active || target.is_enrolled) {
           return { kind: 'not_eligible' };
         }
@@ -867,28 +876,43 @@ router.post(
 
 // ---------------------------------------------------------------------------
 // Owner decision 2026-11-16: the Owner views or sets a NON-Owner employee's password (passwordView.ts).
-// Same fresh re-authentication as enrollment tokens: the Owner's own password and a current TOTP code,
-// every call. Rate-limited, audited; the password itself is never logged or audited.
+// Fresh re-authentication like enrollment tokens (the Owner's own password and a current TOTP code), then a
+// 10-minute step-up window on this session (`sessions.step_up_at`), so an Owner handing out several passwords
+// confirms once, not for every employee. Rate-limited, audited; the password itself is never logged or audited.
 // ---------------------------------------------------------------------------
+const PASSWORD_ACTION_STEP_UP_MINUTES = 10;
+
 const EmployeePasswordActionSchema = z
   .object({
     employeeId: z.string().uuid(),
-    currentPassword: PasswordInputSchema,
-    token: z.string().trim().regex(/^\d{6}$/, '2FA code must be exactly 6 digits'),
+    // Both or neither: without them, a step-up from the last 10 minutes on this session is required.
+    currentPassword: PasswordInputSchema.optional(),
+    token: z.string().trim().regex(/^\d{6}$/, '2FA code must be exactly 6 digits').optional(),
   })
-  .strict();
+  .strict()
+  .refine((b) => Boolean(b.currentPassword) === Boolean(b.token), { message: 'Send both your password and your 2FA code', path: ['token'] });
 
-type OwnerReauth = 'ok' | 'reauth_failed' | 'locked';
+type OwnerReauth = 'ok' | 'reauth_failed' | 'reauth_required' | 'locked';
 
-async function reauthOwner(client: PoolClient, ownerId: string, password: string, code: string, now: Date): Promise<OwnerReauth> {
-  const pw = await verifyCurrentPassword(client, ownerId, password, now);
+async function reauthOwner(
+  client: PoolClient,
+  owner: { id: string; sessionId: string },
+  body: { currentPassword?: string; token?: string },
+  now: Date
+): Promise<OwnerReauth> {
+  if (!body.currentPassword || !body.token) {
+    return (await hasRecentStepUp(owner.sessionId, now, PASSWORD_ACTION_STEP_UP_MINUTES)) ? 'ok' : 'reauth_required';
+  }
+  const pw = await verifyCurrentPassword(client, owner.id, body.currentPassword, now);
   if (pw === 'locked') return 'locked';
   if (pw !== 'ok') return 'reauth_failed';
-  const factor = await lockFactor(client, ownerId);
+  const factor = await lockFactor(client, owner.id);
   if (!factor || !factor.is_enrolled || !hasSecret(factor)) return 'reauth_failed';
-  const check = await checkFactorCode(client, factor, code, now);
+  const check = await checkFactorCode(client, factor, body.token, now);
   if (check.result === 'locked') return 'locked';
-  return check.result === 'ok' ? 'ok' : 'reauth_failed';
+  if (check.result !== 'ok') return 'reauth_failed';
+  await client.query('UPDATE sessions SET step_up_at = $2 WHERE id = $1', [owner.sessionId, now]);
+  return 'ok';
 }
 
 /** Active, non-Owner, not the caller. */
@@ -901,8 +925,12 @@ async function lockPasswordTarget(client: PoolClient, employeeId: string, ownerI
   return t && t.id !== ownerId && t.is_active && isViewableRole(t.role) ? t : null;
 }
 
-function sendReauthFailure(res: Response, kind: 'reauth_failed' | 'locked' | 'not_eligible') {
+function sendReauthFailure(res: Response, kind: 'reauth_failed' | 'reauth_required' | 'locked' | 'not_eligible') {
   if (kind === 'locked') return res.status(429).json({ error: 'Too many attempts. Please wait and try again.', code: 'TOO_MANY_ATTEMPTS' });
+  if (kind === 'reauth_required') {
+    // 403, not 401: the session is fine; a 401 would make the UI treat it as signed out.
+    return res.status(403).json({ error: 'Confirm with your password and 2FA code', code: 'REAUTH_REQUIRED' });
+  }
   if (kind === 'reauth_failed') return res.status(400).json({ error: 'Password or verification code is incorrect', code: 'REAUTH_FAILED' });
   return res.status(409).json({ error: 'Passwords of Owners and deactivated accounts cannot be viewed or set here', code: 'STATE_CONFLICT' });
 }
@@ -919,10 +947,10 @@ router.post(
       const body = EmployeePasswordActionSchema.parse(req.body);
       const now = new Date();
       type Out =
-        | { kind: 'ok'; password: string | null; setAt: Date | null; unreadable: boolean }
-        | { kind: 'reauth_failed' | 'locked' | 'not_eligible' };
+        | { kind: 'ok'; password: string | null; setAt: Date | null; unreadable: boolean; notSet: boolean }
+        | { kind: 'reauth_failed' | 'reauth_required' | 'locked' | 'not_eligible' };
       const out = await withTransaction<Out>(async (client) => {
-        const re = await reauthOwner(client, user.id, body.currentPassword, body.token, now);
+        const re = await reauthOwner(client, { id: user.id, sessionId: user.sessionId }, body, now);
         if (re !== 'ok') return { kind: re };
         const target = await lockPasswordTarget(client, body.employeeId, user.id);
         if (!target) return { kind: 'not_eligible' };
@@ -939,12 +967,12 @@ router.post(
           payload: { available: r.kind === 'ok' },
           sourceWorkflow: 'SCR-OWN-003',
         });
-        if (r.kind === 'ok') return { kind: 'ok', password: r.password, setAt: r.setAt, unreadable: false };
-        return { kind: 'ok', password: null, setAt: null, unreadable: r.kind === 'unreadable' };
+        if (r.kind === 'ok') return { kind: 'ok', password: r.password, setAt: r.setAt, unreadable: false, notSet: false };
+        return { kind: 'ok', password: null, setAt: null, unreadable: r.kind === 'unreadable', notSet: r.kind === 'not_set' };
       });
       if (out.kind !== 'ok') return sendReauthFailure(res, out.kind);
       res.setHeader('Cache-Control', 'no-store');
-      return res.status(200).json({ password: out.password, setAt: out.setAt?.toISOString() ?? null, unreadable: out.unreadable });
+      return res.status(200).json({ password: out.password, setAt: out.setAt?.toISOString() ?? null, unreadable: out.unreadable, notSet: out.notSet });
     } catch (error) {
       return next(error);
     }
@@ -962,9 +990,9 @@ router.post(
       const user = req.user!;
       const body = EmployeePasswordActionSchema.parse(req.body);
       const now = new Date();
-      type Out = { kind: 'ok'; password: string } | { kind: 'reauth_failed' | 'locked' | 'not_eligible' };
+      type Out = { kind: 'ok'; password: string } | { kind: 'reauth_failed' | 'reauth_required' | 'locked' | 'not_eligible' };
       const out = await withTransaction<Out>(async (client) => {
-        const re = await reauthOwner(client, user.id, body.currentPassword, body.token, now);
+        const re = await reauthOwner(client, { id: user.id, sessionId: user.sessionId }, body, now);
         if (re !== 'ok') return { kind: re };
         const target = await lockPasswordTarget(client, body.employeeId, user.id);
         if (!target) return { kind: 'not_eligible' };
@@ -1256,6 +1284,8 @@ router.get('/me', authenticate, (req: Request, res: Response) => {
       email: user.email,
       fullName: user.fullName,
       role: user.role,
+      // Multi-role: every role held, primary first. Capabilities below are already the union.
+      roles: user.roles ?? [user.role],
       department: user.department,
       jobTitle: user.jobTitle,
       isPending2FA: user.isPending2FA,

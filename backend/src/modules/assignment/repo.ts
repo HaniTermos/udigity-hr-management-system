@@ -8,6 +8,7 @@
  * is_active, role). They are read-only and replaced by BE2/BE1 service ops when those exist.
  */
 import type { Queryable } from '../../db/pool.js';
+import { holdsRoleSql } from '../../shared/roleSql.js';
 import { pageClause } from '../../shared/pagination.js';
 import type { SqlParams } from '../../shared/sql.js';
 
@@ -99,7 +100,7 @@ export async function eligibleQueueSizes(db: Queryable, assigneeIds: string[]): 
 /** D8 round-robin order: every active Call Center agent, stable order (name, then id). */
 export async function activeCallCenterAgents(db: Queryable): Promise<string[]> {
   const { rows } = await db.query<{ id: string }>(
-    `SELECT id FROM employees WHERE role = 'call_center' AND is_active = true ORDER BY full_name, id`
+    `SELECT e.id FROM employees e WHERE ${holdsRoleSql('e', `'call_center'`)} AND e.is_active = true ORDER BY e.full_name, e.id`
   );
   return rows.map((r) => r.id);
 }

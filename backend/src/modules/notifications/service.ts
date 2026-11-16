@@ -1,5 +1,5 @@
 /**
- * MOD-notifications — service. Owner: BE5.
+ * MOD-notifications â€” service. Owner: BE5.
  * Increment 2: Security email (E-03) + J-02 email dispatch.
  * Increment 6: In-app inbox (AR-14), delivery monitor (SCR-OWN-012, AR-13), reminder planner (E-05, E-06, J-01),
  * and notification consumers for business events.
@@ -22,6 +22,7 @@ import { getEmailTransport } from './transport.js';
 import type { DeliveryMonitorItemDto, NotificationDto } from './schemas.js';
 import { currentSchedule, employeeSchedule } from '../attendance/service.js';
 import { addDays, missingSettings, nonWorkingReason, REQUIRED_MINUTES, shiftEndAt, workDateOf, zonedToUtc, type Schedule } from '../attendance/time.js';
+import { HELD_ROLES_SQL, holdsRoleSql } from '../../shared/roleSql.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -112,7 +113,7 @@ export const securityEmailConsumer: OutboxConsumer = {
 /** A non-negative integer from a stored summary (0 otherwise). */
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
 
-/** 1440 → "24 hours", 60 → "1 hour", 90 → "90 minutes", 1439 → "24 hours"; null when unknown. */
+/** 1440 â†’ "24 hours", 60 â†’ "1 hour", 90 â†’ "90 minutes", 1439 â†’ "24 hours"; null when unknown. */
 function leadLabel(minutes: number): string | null {
   if (minutes <= 0) return null;
   if (minutes < 60) return minutes === 1 ? '1 minute' : `${minutes} minutes`;
@@ -482,7 +483,7 @@ export const reminderPlannerConsumer: OutboxConsumer = {
   async handle(ctx: CommandContext, event: DeliveredEvent) {
     const { name, aggregateType, aggregateId } = event;
     const lateReminder = flags['notifications.lateReminder'];
-    /** B3-Q08: a lead time already passed → remind now while the event is still ahead, or skip. */
+    /** B3-Q08: a lead time already passed â†’ remind now while the event is still ahead, or skip. */
     const plan = (eventAt: Date, leadMinutes: number): Date | null => {
       const at = new Date(eventAt.getTime() - leadMinutes * 60_000);
       if (at.getTime() >= ctx.now.getTime()) return at;
@@ -503,7 +504,7 @@ export const reminderPlannerConsumer: OutboxConsumer = {
       const fup = rows[0];
       if (!fup) return;
       // D18 overdue: the current assignee, once per due time, `followUpOverdueAlertMinutes` (60) after it.
-      // Stored as a follow-up reminder with a negative lead; already past (e.g. late reassignment) → now.
+      // Stored as a follow-up reminder with a negative lead; already past (e.g. late reassignment) â†’ now.
       const overdueMinutes = await getSetting(ctx.tx, 'notifications.followUpOverdueAlertMinutes');
       const overdueAt = new Date(fup.scheduled_for.getTime() + overdueMinutes * 60_000);
       await repo.upsertOverdueReminder(ctx.tx, {
@@ -627,7 +628,10 @@ async function activeOnly(db: Queryable, ids: (string | null | undefined)[]): Pr
 }
 
 async function activeByRole(db: Queryable, role: string): Promise<string[]> {
-  const { rows } = await db.query<{ id: string }>('SELECT id FROM employees WHERE role = $1 AND is_active = true ORDER BY id', [role]);
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT e.id FROM employees e WHERE ${holdsRoleSql('e', '$1::text')} AND e.is_active = true ORDER BY e.id`,
+    [role]
+  );
   return rows.map((r) => r.id);
 }
 
@@ -682,9 +686,12 @@ const str = (v: unknown): string | null => (typeof v === 'string' && UUID_RE.tes
  */
 async function responsibleDataEntry(db: Queryable, creatorId: string | null, businessId: string): Promise<string | null> {
   if (!creatorId) return null;
-  const { rows } = await db.query<{ role: string }>('SELECT role FROM employees WHERE id = $1 AND is_active = true', [creatorId]);
+  const { rows } = await db.query<{ role: string; roles: string[] }>(
+    `SELECT e.role, ${HELD_ROLES_SQL} AS roles FROM employees e WHERE e.id = $1 AND e.is_active = true`,
+    [creatorId]
+  );
   if (!rows[0] || rows[0].role === 'owner') return null;
-  const principal: Principal = { employeeId: creatorId, role: rows[0].role as Principal['role'], sessionState: 'active' };
+  const principal: Principal = { employeeId: creatorId, role: rows[0].role as Principal['role'], roles: rows[0].roles, sessionState: 'active' };
   const decision = await access.check(db, principal, 'correction.review', { type: 'business', id: businessId });
   return decision.allowed ? creatorId : null;
 }
@@ -890,7 +897,7 @@ export const businessEventsNotificationConsumer: OutboxConsumer = {
           summary: { kind: name === 'attendance.missing_checkin_detected' ? 'missing_checkin' : 'missing_checkout' },
         });
         if (name === 'attendance.missing_checkin_detected') {
-          // D18 (attendance agent): missing check-in → Owner in-app at shift start + grace + 30 min.
+          // D18 (attendance agent): missing check-in â†’ Owner in-app at shift start + grace + 30 min.
           await notifyInApp(ctx, event, {
             key: 'att_owner',
             template: 'business.attendance_review',
@@ -935,7 +942,7 @@ export const businessEventsNotificationConsumer: OutboxConsumer = {
         await notifyInApp(ctx, event, { key: 'provisioning', template: 'business.provisioning_failed', recipients: await owners(), sourceType: 'deal', sourceId: aggregateId });
         return;
       case 'business.duplicate_review_requested':
-        // D10 (BE2): "Request Owner review" of a blocking duplicate → active Owners. Grants the requester nothing.
+        // D10 (BE2): "Request Owner review" of a blocking duplicate â†’ active Owners. Grants the requester nothing.
         await notifyInApp(ctx, event, { key: 'dup_review', template: 'business.duplicate_review', recipients: await owners(), sourceType: 'business', sourceId: aggregateId });
         return;
       case 'two_factor.recovery_succeeded':
@@ -1012,9 +1019,12 @@ type ReminderCheck =
 
 /** C6 / HR-7 send-time re-check: recipient active, source still open, recipient still allowed. */
 async function recheckReminder(db: Queryable, rem: repo.ReminderRow): Promise<ReminderCheck> {
-  const { rows: emp } = await db.query<{ role: string; is_active: boolean }>('SELECT role, is_active FROM employees WHERE id = $1', [rem.recipient_id]);
+  const { rows: emp } = await db.query<{ role: string; roles: string[]; is_active: boolean }>(
+    `SELECT e.role, ${HELD_ROLES_SQL} AS roles, e.is_active FROM employees e WHERE e.id = $1`,
+    [rem.recipient_id]
+  );
   if (!emp[0] || !emp[0].is_active) return { ok: false, state: 'suppressed', reason: 'recipient inactive' };
-  const principal: Principal = { employeeId: rem.recipient_id, role: emp[0].role as Principal['role'], sessionState: 'active' };
+  const principal: Principal = { employeeId: rem.recipient_id, role: emp[0].role as Principal['role'], roles: emp[0].roles, sessionState: 'active' };
   if (rem.source_type === 'follow_up') {
     const { rows } = await db.query<{ state: string; responsible_id: string; scheduled_for: Date }>(
       'SELECT state, responsible_id, scheduled_for FROM follow_ups WHERE id = $1',
@@ -1120,7 +1130,7 @@ export interface DigestResult {
 /**
  * D1 / D18: the schedule the digests run on, only while attendance is configured (attendance's own
  * `missingSettings` gate: an Owner-saved version with timezone, days, start, office IPs and confirmed
- * holidays). Env defaults (assumed Mon–Fri / 09:00) never count ("do not activate using assumed values").
+ * holidays). Env defaults (assumed Monâ€“Fri / 09:00) never count ("do not activate using assumed values").
  */
 async function configuredSchedule(db: Queryable): Promise<Schedule | null> {
   const { schedule } = await currentSchedule(db);
@@ -1137,7 +1147,7 @@ function previousWorkingDay(date: string, s: Schedule): string | null {
 }
 
 /**
- * J-13 (every 5 min, idempotent): from company shift start on a scheduled working day —
+ * J-13 (every 5 min, idempotent): from company shift start on a scheduled working day â€”
  *  - each assigned agent gets one in-app digest of their open follow-ups due today (access re-checked);
  *  - each active Owner gets one morning digest: overdue follow-ups (`followUps.overdueMinutes`, the same
  *    "overdue" as the calling queue) and the previous scheduled day's missing-checkout flags (J-04).
@@ -1191,8 +1201,9 @@ export async function runDailyDigests(ctx: CommandContext): Promise<DigestResult
   // Follow-up digest: the current assignee of each open follow-up due today (company date).
   const dayStart = zonedToUtc(date, '00:00', s.timezone);
   const dayEnd = zonedToUtc(addDays(date, 1), '00:00', s.timezone);
-  const { rows: due } = await ctx.tx.query<{ id: string; responsible_id: string; role: string }>(
-    `SELECT f.id, f.responsible_id, e.role
+  const { rows: due } = await ctx.tx.query<{ id: string; responsible_id: string; role: string; roles: string[] }>(
+    `SELECT f.id, f.responsible_id, e.role,
+            ${HELD_ROLES_SQL} AS roles
        FROM follow_ups f JOIN employees e ON e.id = f.responsible_id AND e.is_active = true
       WHERE f.state = 'scheduled' AND f.scheduled_for >= $1 AND f.scheduled_for < $2
         AND NOT EXISTS (SELECT 1 FROM notification_deliveries n WHERE n.dedupe_key = 'notif:digest:fup:' || $3 || ':' || f.responsible_id::text)
@@ -1202,16 +1213,16 @@ export async function runDailyDigests(ctx: CommandContext): Promise<DigestResult
       ORDER BY f.responsible_id, f.scheduled_for`,
     [dayStart, dayEnd, date]
   );
-  const byAgent = new Map<string, { role: string; ids: string[] }>();
+  const byAgent = new Map<string, { role: string; roles: string[]; ids: string[] }>();
   for (const r of due) {
-    const a = byAgent.get(r.responsible_id) ?? { role: r.role, ids: [] };
+    const a = byAgent.get(r.responsible_id) ?? { role: r.role, roles: r.roles, ids: [] };
     a.ids.push(r.id);
     byAgent.set(r.responsible_id, a);
   }
   for (const [agentId, a] of byAgent) {
     if (!(await inWindow(agentId))) continue;
     // C6 / D9: count only the follow-ups the agent may still see now.
-    const principal: Principal = { employeeId: agentId, role: a.role as Principal['role'], sessionState: 'active' };
+    const principal: Principal = { employeeId: agentId, role: a.role as Principal['role'], roles: a.roles, sessionState: 'active' };
     const decisions = await access.checkMany(ctx.tx, principal, 'follow_up.read', a.ids.map((id) => ({ type: 'follow_up' as const, id })));
     const visible = a.ids.filter((id) => decisions.get(id)?.allowed).length;
     if (visible === 0) continue;
@@ -1347,7 +1358,7 @@ export interface DispatchResult {
   skipped: number;
 }
 
-/** Retry delays: `notifications.emailRetrySeconds` (Demonstration alternative — not approved). */
+/** Retry delays: `notifications.emailRetrySeconds` (Demonstration alternative â€” not approved). */
 async function retrySchedule(): Promise<number[]> {
   try {
     const v = await getSetting(pool, 'notifications.emailRetrySeconds');

@@ -3,6 +3,7 @@
  * Interacts with `custom_roles` and `role_permissions`.
  */
 import type { Queryable } from '../../db/pool.js';
+import { holdsRoleSql } from '../../shared/roleSql.js';
 
 export interface CustomRoleRecord {
   id: string;
@@ -37,7 +38,7 @@ export async function listRoles(db: Queryable): Promise<CustomRoleRecord[]> {
       r.updated_at,
       COUNT(e.id)::int AS employee_count
     FROM custom_roles r
-    LEFT JOIN employees e ON e.role = r.id AND e.is_active = true
+    LEFT JOIN employees e ON ${holdsRoleSql('e', 'r.id')} AND e.is_active = true
     WHERE r.deactivated_at IS NULL
     GROUP BY r.id, r.name, r.description, r.is_system, r.version, r.created_by, r.created_at, r.updated_at
     ORDER BY r.is_system DESC, r.name ASC
@@ -59,7 +60,7 @@ export async function findRoleById(db: Queryable, id: string): Promise<CustomRol
       r.updated_at,
       COUNT(e.id)::int AS employee_count
     FROM custom_roles r
-    LEFT JOIN employees e ON e.role = r.id AND e.is_active = true
+    LEFT JOIN employees e ON ${holdsRoleSql('e', 'r.id')} AND e.is_active = true
     WHERE r.id = $1 AND r.deactivated_at IS NULL
     GROUP BY r.id, r.name, r.description, r.is_system, r.version, r.created_by, r.created_at, r.updated_at
   `,
@@ -142,7 +143,7 @@ export async function deleteRole(db: Queryable, id: string, actorId: string | nu
 
 export async function hasAssignedEmployees(db: Queryable, roleId: string): Promise<number> {
   const { rows } = await db.query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count FROM employees WHERE role = $1`,
+    `SELECT COUNT(*)::text AS count FROM employees e WHERE ${holdsRoleSql('e', '$1')}`,
     [roleId]
   );
   return parseInt(rows[0]?.count ?? '0', 10);
@@ -181,7 +182,7 @@ export async function revokeSessionsForRole(db: Queryable, roleId: string): Prom
     UPDATE sessions s
     SET state = 'ended', end_reason = 'revoked', ended_at = CURRENT_TIMESTAMP
     FROM employees e
-    WHERE s.employee_id = e.id AND e.role = $1 AND s.state <> 'ended'
+    WHERE s.employee_id = e.id AND ${holdsRoleSql('e', '$1')} AND s.state <> 'ended'
   `,
     [roleId]
   );

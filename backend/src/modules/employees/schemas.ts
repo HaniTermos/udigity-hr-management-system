@@ -42,11 +42,15 @@ export const IdParamSchema = z.object({ id: safeString().uuid() }).strict();
 
 export const RoleSchema = safeString().trim().min(1).max(50);
 
+/** Multi-role (999_staff_roles_multi): roles held next to the primary `role`. Never 'owner'. */
+export const AdditionalRolesSchema = z.array(RoleSchema).max(10);
+
 export const CreateEmployeeSchema = z
   .object({
     email: safeString().trim().toLowerCase().email().max(254),
     fullName: safeString().trim().min(1).max(255),
     role: RoleSchema,
+    additionalRoles: AdditionalRolesSchema.optional(),
     phone: optionalText(50),
     department: optionalText(100),
     jobTitle: optionalText(100),
@@ -59,6 +63,7 @@ export const UpdateEmployeeSchema = z
     email: safeString().trim().toLowerCase().email().max(254).optional(),
     fullName: safeString().trim().min(1).max(255).optional(),
     role: RoleSchema.optional(),
+    additionalRoles: AdditionalRolesSchema.optional(),
     phone: optionalText(50),
     department: optionalText(100),
     jobTitle: optionalText(100),
@@ -102,7 +107,12 @@ export interface EmployeeDto {
   id: string;
   email: string;
   fullName: string;
+  /** Primary role. */
   role: Role;
+  /** Roles held next to the primary role (multi-role). Empty for an Owner. */
+  additionalRoles: Role[];
+  /** Every role held: `[role, ...additionalRoles]`. */
+  roles: Role[];
   phone: string | null;
   department: string | null;
   jobTitle: string | null;

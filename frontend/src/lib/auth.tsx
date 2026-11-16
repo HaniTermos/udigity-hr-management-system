@@ -22,7 +22,10 @@ export interface Employee {
   id: string;
   email: string;
   fullName: string;
+  /** Primary role. */
   role: 'owner' | 'data_entry' | 'call_center' | 'developer' | (string & {});
+  /** Every role held (multi-role), primary first. Capabilities are already the union of these. */
+  roles?: string[];
   department?: string;
   jobTitle?: string;
   isPending2FA?: boolean;

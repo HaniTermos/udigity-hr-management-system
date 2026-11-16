@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url';
 import { pool, getClient } from './pool.js';
 import { resolveEnv } from '../config/index.js';
 import { PUBLIC_TEST_TOTP_SECRET, encryptPlaintextSecrets, storeEnrolledSecret } from '../modules/identity/twoFactor.js';
+import { storeViewablePassword } from '../modules/identity/passwordView.js';
 
 /** Public, well-known test secret. Dev/test only (SE-4 guard above). QA-2 fixed test TOTP secret. */
 export const DEV_TOTP_SECRET = PUBLIC_TEST_TOTP_SECRET;
@@ -123,6 +124,8 @@ export async function seedDatabase() {
         `,
         [employeeId, defaultPasswordHash]
       );
+      // Viewable copy for the Owner's "Show password" (non-Owners only; passwordView.ts).
+      await storeViewablePassword(client, employeeId, emp.role, 'Password123!');
 
       // Owner 2FA for dev/test only: the public test secret, stored encrypted (AU-13) like any other.
       if (emp.has2FA) {

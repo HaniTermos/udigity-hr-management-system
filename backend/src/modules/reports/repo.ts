@@ -1,9 +1,10 @@
 /**
- * MOD-reports — repository. Owner: BE5.
+ * MOD-reports â€” repository. Owner: BE5.
  * Reads metrics across views/tables and records exports into export_records.
  */
 import type { Queryable } from '../../db/pool.js';
 import { HttpError } from '../../shared/errors.js';
+import { holdsRoleSql } from '../../shared/roleSql.js';
 
 export async function insertExportRecord(
   db: Queryable,
@@ -247,7 +248,7 @@ export async function queryDeveloperWorkload(
             (SELECT count(*)::text FROM tasks t
               WHERE t.owner_id = e.id AND t.status IN ('todo', 'in_progress')) AS open_tasks
        FROM employees e
-      WHERE e.role = 'developer' AND e.is_active = true
+      WHERE ${holdsRoleSql('e', `'developer'`)} AND e.is_active = true
       ORDER BY e.full_name`
   );
 

@@ -35,7 +35,12 @@ export interface OpenItemsDto extends OpenItemCounts {
 export interface EmployeeRow extends Versioned {
   email: string;
   fullName: string;
+  /** Primary role. */
   role: Role;
+  /** Roles held next to the primary role (multi-role). Empty for an Owner. */
+  additionalRoles?: Role[];
+  /** Every role held: primary first. */
+  roles?: Role[];
   phone: string | null;
   department: string | null;
   jobTitle: string | null;
@@ -66,9 +71,12 @@ export interface EmployeeProfileInput {
 }
 export interface CreateEmployeeInput extends EmployeeProfileInput {
   role: Role;
+  additionalRoles?: Role[];
 }
 export interface UpdateEmployeeInput extends Partial<EmployeeProfileInput> {
   role?: Role;
+  /** Replaces the additional roles when sent. */
+  additionalRoles?: Role[];
   version: number;
   reason?: string;
 }

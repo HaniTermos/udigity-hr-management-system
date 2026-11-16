@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { Icon } from '@/components/ui/Icon';
-import { Input, Select, Textarea } from '@/components/ui/Input';
+import { Checkbox, Input, Select, Textarea } from '@/components/ui/Input';
 import { StateView } from '@/components/ui/State';
 import { ApiError, swrFetcher } from '@/lib/api/client';
 import { rolesPaths, type RoleSummary } from '@/lib/api/roles';
@@ -25,7 +25,7 @@ import { requestPasswordReset } from '@/lib/api/identity';
 import type { Role } from '@/lib/api/types';
 import { AttendanceEmployeeSchedule } from './AttendanceEmployeeSchedule';
 import { EmployeePasswordDialog, type PasswordDialogMode } from './EmployeePasswordDialog';
-import { formatClock, formatRoleName, ROLE_OPTIONS } from './format';
+import { formatClock, formatRoles, ROLE_OPTIONS } from './format';
 
 /** Role picker options: the server's role list by display name; the four built-in roles until it loads. */
 function roleOptionsFrom(roles: RoleSummary[] | undefined): { value: Role; label: string }[] {
@@ -49,7 +49,7 @@ export function EmployeeDrawer({ target, timeZone, onClose, onSaved }: EmployeeD
       isOpen={target !== null}
       onClose={onClose}
       title={isNew ? 'Add employee' : 'Edit employee'}
-      subtitle={isNew ? 'Create an account; a set-password link is queued by email' : employee ? `${employee.fullName} · ${formatRoleName(employee.role)}` : undefined}
+      subtitle={isNew ? 'Create an account; a set-password link is queued by email' : employee ? `${employee.fullName} · ${formatRoles(employee.roles, employee.role)}` : undefined}
     >
       {target !== null && (
         <EmployeeForm
@@ -95,6 +95,8 @@ function EmployeeForm({
     role: employee?.role ?? '',
   });
   const [roleMissing, setRoleMissing] = useState(false);
+  // Multi-role: roles held next to the primary role (create form; existing employees use "Change roles…").
+  const [extraRoles, setExtraRoles] = useState<Role[]>([]);
   const [busy, setBusy] = useState(false);
   const [resetSending, setResetSending] = useState(false);
   const [error, setError] = useState<ApiError | Error | null>(null);
@@ -118,6 +120,7 @@ function EmployeeForm({
   // Custom roles are on (Owner decision 2026-10-29): the four built-in roles plus the active custom roles, by name.
   const { data: rolesResp } = useSWR<{ roles: RoleSummary[] }>(rolesPaths.roles, swrFetcher);
   const roleOptions = roleOptionsFrom(rolesResp?.roles);
+  const roleNames = Object.fromEntries(roleOptions.map((o) => [o.value, o.label]));
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const fieldErrors = error instanceof ApiError ? error.fieldErrors : {};
@@ -144,7 +147,7 @@ function EmployeeForm({
         await updateEmployee(employee.id, { ...profile, version: employee.version });
         onSaved(`${profile.fullName} saved`);
       } else {
-        await createEmployee({ ...profile, role: f.role as Role });
+        await createEmployee({ ...profile, role: f.role as Role, additionalRoles: extraRoles.filter((r) => r !== f.role) });
         onSaved(`${profile.fullName} added`);
       }
       onClose();
@@ -197,17 +200,26 @@ function EmployeeForm({
         </div>
         {!employee && (
           <Select
-            label="Role"
+            label="Main role"
             required
             value={f.role}
             onChange={(e) => {
               set('role', e.target.value as Role);
               setRoleMissing(false);
             }}
-            placeholder="Select one role"
+            placeholder="Select the main role"
             options={roleOptions}
             error={fe('role') ?? (roleMissing ? 'Choose a role for this employee.' : undefined)}
-            helperText="Changing a role later revokes the employee's sessions."
+            helperText="Changing roles later revokes the employee's sessions."
+          />
+        )}
+        {!employee && f.role && f.role !== 'owner' && (
+          <ExtraRolesChecklist
+            options={roleOptions}
+            primary={f.role as Role}
+            value={extraRoles}
+            onChange={setExtraRoles}
+            error={fe('additionalRoles')}
           />
         )}
       </section>
@@ -220,12 +232,12 @@ function EmployeeForm({
             <h3 id="emp-role" className="ds-overline text-text-secondary">
               Role and status
             </h3>
-            <p className="text-xs text-text-muted mt-1">Not edited in this form. Change role revokes sessions; Deactivate lists open work first.</p>
+            <p className="text-xs text-text-muted mt-1">Not edited in this form. Change roles revokes sessions; Deactivate lists open work first.</p>
           </div>
           <dl className="space-y-2 text-[13px]">
             <div className="flex justify-between gap-4">
-              <dt className="text-text-secondary">Role</dt>
-              <dd className="font-medium text-text-primary">{formatRoleName(employee.role)}</dd>
+              <dt className="text-text-secondary">{(employee.additionalRoles?.length ?? 0) > 0 ? 'Roles' : 'Role'}</dt>
+              <dd className="font-medium text-text-primary text-right">{formatRoles(employee.roles, employee.role, roleNames)}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-text-secondary">Account · sessions</dt>
@@ -241,7 +253,7 @@ function EmployeeForm({
           </dl>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="secondary" onClick={() => setRoleOpen(true)}>
-              Change role…
+              Change roles…
             </Button>
             {employee.isActive ? (
               <Button type="button" variant="destructive" onClick={() => setDeactivateOpen(true)}>
@@ -266,7 +278,7 @@ function EmployeeForm({
               Password
             </h3>
             <p className="text-xs text-text-muted mt-1">
-              View the current password, or set a new temporary one to hand over. Both ask for your password and authenticator code, and are recorded in the audit log.
+              See {employee.fullName.split(' ')[0]}&apos;s password, or create a new one to give them. Every use is recorded.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -274,7 +286,7 @@ function EmployeeForm({
               Show password
             </Button>
             <Button type="button" variant="secondary" onClick={() => setPasswordMode('temporary')}>
-              Set temporary password…
+              Create new password…
             </Button>
           </div>
         </section>
@@ -315,7 +327,9 @@ function EmployeeForm({
               onClose();
             }}
           />
-          <EmployeePasswordDialog employee={employee} mode={passwordMode} onClose={() => setPasswordMode(null)} onSaved={onSaved} />
+          {passwordMode && (
+            <EmployeePasswordDialog key={passwordMode} employee={employee} mode={passwordMode} onClose={() => setPasswordMode(null)} onSaved={onSaved} />
+          )}
           <StatusDialog
             employee={employee}
             isOpen={deactivateOpen}
@@ -344,17 +358,25 @@ function ChangeRoleDialog({
   onSaved: (message: string) => void;
 }) {
   const [role, setRole] = useState<Role>(employee.role);
+  const initialExtras = [...(employee.additionalRoles ?? [])].sort();
+  const [extras, setExtras] = useState<Role[]>(initialExtras);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const { data: rolesResp } = useSWR<{ roles: RoleSummary[] }>(isOpen ? rolesPaths.roles : null, swrFetcher);
   const roleOptions = roleOptionsFrom(rolesResp?.roles);
+  const names = Object.fromEntries(roleOptions.map((o) => [o.value, o.label]));
+
+  // An Owner holds no other role; the main role is never also an additional one.
+  const nextExtras = role === 'owner' ? [] : extras.filter((r) => r !== role).sort();
+  const unchanged = role === employee.role && nextExtras.join(',') === initialExtras.join(',');
+  const nextLabel = formatRoles([role, ...nextExtras], undefined, names);
 
   async function confirm() {
     setBusy(true);
     setError(null);
     try {
-      await updateEmployee(employee.id, { role, version: employee.version });
-      onSaved(`${employee.fullName} is now ${formatRoleName(role)}; sessions revoked`);
+      await updateEmployee(employee.id, { role, additionalRoles: nextExtras, version: employee.version });
+      onSaved(`${employee.fullName} is now ${nextLabel}; sessions revoked`);
     } catch (err) {
       setError(err);
     } finally {
@@ -366,25 +388,60 @@ function ChangeRoleDialog({
     <Dialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Change role"
-      description={`${employee.fullName} is currently ${formatRoleName(employee.role)}. Every active session is revoked and the employee signs in again.`}
+      title="Change roles"
+      description={`${employee.fullName} is currently ${formatRoles(employee.roles, employee.role, names)}. Every active session is revoked and the employee signs in again.`}
       maxWidth="sm"
       footer={
         <div className="flex justify-end gap-3">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" onClick={confirm} isLoading={busy} disabled={busy || role === employee.role}>
-            Change role
+          <Button type="button" onClick={confirm} isLoading={busy} disabled={busy || unchanged}>
+            Save roles
           </Button>
         </div>
       }
     >
-      <div className="space-y-3">
-        <Select label="New role" value={role} onChange={(e) => setRole(e.target.value as Role)} options={roleOptions} />
-        {error !== null && <Alert tone="danger" title="Could not change role" body={errorText(error)} />}
+      <div className="space-y-4">
+        <Select label="Main role" value={role} onChange={(e) => setRole(e.target.value as Role)} options={roleOptions} />
+        {role !== 'owner' && <ExtraRolesChecklist options={roleOptions} primary={role} value={extras} onChange={setExtras} />}
+        {error !== null && <Alert tone="danger" title="Could not change roles" body={errorText(error)} />}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Multi-role: roles the employee also holds next to the main role. Access is the union of all roles held.
+ * The Owner role is never offered here (it cannot be combined), nor the main role itself.
+ */
+function ExtraRolesChecklist({
+  options,
+  primary,
+  value,
+  onChange,
+  error,
+}: {
+  options: { value: Role; label: string }[];
+  primary: Role;
+  value: Role[];
+  onChange: (next: Role[]) => void;
+  error?: string;
+}) {
+  const choices = options.filter((o) => o.value !== 'owner' && o.value !== primary);
+  if (choices.length === 0) return null;
+  const toggle = (r: Role, on: boolean) => onChange(on ? [...new Set([...value, r])] : value.filter((x) => x !== r));
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-text-primary">Also works as (optional)</legend>
+      <p className="text-xs text-text-muted">The employee gets everything each ticked role allows, on top of the main role.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {choices.map((o) => (
+          <Checkbox key={o.value} label={o.label} checked={value.includes(o.value)} onChange={(e) => toggle(o.value, e.target.checked)} />
+        ))}
+      </div>
+      {error && <p className="text-[13px] text-status-danger-fg font-medium" role="alert">{error}</p>}
+    </fieldset>
   );
 }
 

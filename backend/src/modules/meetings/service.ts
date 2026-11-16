@@ -1,5 +1,5 @@
 /**
- * MOD-meetings — service (SM-MEETING-001). Owner: BE4. Design: docs/implementation/delivery-design.md §6.
+ * MOD-meetings â€” service (SM-MEETING-001). Owner: BE4. Design: docs/implementation/delivery-design.md Â§6.
  *
  * States: scheduled, held, cancelled, missed (Missed = Proposed state R-13). Reschedule is an event
  * (self-transition, `reschedule_count`, `meeting_changes` before/after), allowed from scheduled and
@@ -9,7 +9,7 @@
  *
  * Access goes through the deal's business (OI-29: attendance grants nothing). Developers act on
  * meetings only when `deals.developerPreClosure = assigned` and they are the deal's assigned Developer
- * (DEC-005). Every pending policy is "Demonstration alternative — not approved (docs/policy-defaults.md)".
+ * (DEC-005). Every pending policy is "Demonstration alternative â€” not approved (docs/policy-defaults.md)".
  * One command = one transaction: lock, access.check, guards, change, meeting_changes, audit, outbox E-06.
  */
 import type { Queryable } from '../../db/pool.js';
@@ -40,11 +40,12 @@ import type { MeetingRow } from './repo.js';
 import type { MeetingDto, MeetingStatus } from './schemas.js';
 import { findOpenForBusiness } from '../deals/repo.js';
 import { OPEN_DEAL_STAGES as DEAL_OPEN_STAGES } from '../deals/schemas.js';
+import { holdsRoleSql } from '../../shared/roleSql.js';
 
 /** D16: every open deal stage (incl. meeting scheduled / proposal sent), from the deals stage list. */
 const OPEN_DEAL_STAGES = new Set<string>(DEAL_OPEN_STAGES);
 
-/** Reason written on meetings cancelled because their deal stopped (delivery-design §6). */
+/** Reason written on meetings cancelled because their deal stopped (delivery-design Â§6). */
 export const DEAL_NOT_PROCEEDING_REASON = 'Deal not proceeding';
 
 // ---------------------------------------------------------------------------
@@ -211,7 +212,7 @@ export interface MeetingListQuery {
 }
 
 /**
- * GET /api/meetings — calendar range (≤ 62 days). scopeFilter on `m.business_id` before LIMIT;
+ * GET /api/meetings â€” calendar range (â‰¤ 62 days). scopeFilter on `m.business_id` before LIMIT;
  * the Developer confinement (DEC-005 / OI-27) is applied on the deal summaries afterwards, so the
  * response never holds a meeting of a deal the caller may not read.
  */
@@ -308,7 +309,7 @@ export async function createMeeting(
   // assign Developers (Owner, Call Center). Attendance alone never grants access (OI-29).
   if (!deal.assignedDeveloperId && (p.role === 'owner' || p.role === 'call_center')) {
     const dev = await ctx.tx.query<{ id: string }>(
-      `SELECT id FROM employees WHERE id = ANY($1::uuid[]) AND role = 'developer' AND is_active = true ORDER BY array_position($1::uuid[], id) LIMIT 1`,
+      `SELECT e.id FROM employees e WHERE e.id = ANY($1::uuid[]) AND ${holdsRoleSql('e', `'developer'`)} AND e.is_active = true ORDER BY array_position($1::uuid[], e.id) LIMIT 1`,
       [attendeeIds]
     );
     if (dev.rows[0]) {
@@ -440,7 +441,7 @@ export async function cancelMeeting(ctx: CommandContext, id: string, body: { ver
 }
 
 // ---------------------------------------------------------------------------
-// Outbox consumer: deal.not_proceeding -> cancel the deal's Scheduled meetings (delivery-design §6)
+// Outbox consumer: deal.not_proceeding -> cancel the deal's Scheduled meetings (delivery-design Â§6)
 // ---------------------------------------------------------------------------
 /**
  * Runs in its own transaction with a system actor. Idempotent: only `scheduled` rows change, so a

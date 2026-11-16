@@ -8,7 +8,7 @@
  * register a read-only "project info" provider at init (no import cycle).
  */
 import type { Queryable } from '../../db/pool.js';
-import { access, type Principal } from '../../shared/access.js';
+import { access, hasRole, type Principal } from '../../shared/access.js';
 import {
   HttpError,
   notFound,
@@ -145,7 +145,8 @@ export async function resolveDealBusiness(db: Queryable, id: string): Promise<st
  * the actor must be the deal's assigned Developer AND the flag must be `assigned`.
  */
 export function developerMayActOnDeal(principal: Principal, deal: Pick<DealSummary, 'assignedDeveloperId'>, policy: DeliveryPolicy = deliveryPolicy()): boolean {
-  return principal.role === 'developer' && policy.developerPreClosure === 'assigned' && deal.assignedDeveloperId === principal.employeeId;
+  // Multi-role: holding Developer as any of one's roles counts (the relation, not the request's role, decides).
+  return hasRole(principal, 'developer') && policy.developerPreClosure === 'assigned' && deal.assignedDeveloperId === principal.employeeId;
 }
 
 /** Read confinement for a Developer (OI-27): assigned pre-closure deal (DEC-005 `assigned`), or a closed deal (row 2). */
@@ -184,7 +185,7 @@ export function allowedActions(
   const ready = open && closureMissing(d).length === 0;
   const advanceTargets = owner || dv ? advanceTargetsFrom(d.stage) : [];
   return {
-    assignDeveloper: open && (owner || p.role === 'call_center'),
+    assignDeveloper: open && (owner || hasRole(p, 'call_center')),
     advanceStage: advanceTargets.length > 0,
     advanceTargets,
     updateContract: open && (owner || dv),
@@ -199,7 +200,7 @@ export function allowedActions(
     finalize: owner && ready,
     markNotProceeding: open && (owner || dv),
     reopen: owner && d.stage === 'not_proceeding',
-    scheduleMeeting: open && (owner || p.role === 'call_center' || dv),
+    scheduleMeeting: open && (owner || hasRole(p, 'call_center') || dv),
   };
 }
 

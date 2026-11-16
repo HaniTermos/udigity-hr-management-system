@@ -1,6 +1,7 @@
 import useSWR from 'swr';
 import { adminPaths, type SettingsDto } from '@/lib/api/admin';
 import { swrFetcher } from '@/lib/api/client';
+import { rolesPaths, type RoleSummary } from '@/lib/api/roles';
 import type { Role } from '@/lib/api/types';
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -12,6 +13,18 @@ export const ROLE_LABEL: Record<string, string> = {
 
 export function formatRoleName(role: string): string {
   return ROLE_LABEL[role] ?? role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Every role held, as one label: "Call Center + Data Entry". `names` maps custom role ids to their display names. */
+export function formatRoles(roles: readonly string[] | undefined, fallback?: string, names?: Record<string, string>): string {
+  const list = roles && roles.length > 0 ? roles : fallback ? [fallback] : [];
+  return list.map((r) => names?.[r] ?? formatRoleName(r)).join(' + ');
+}
+
+/** Display names of every role (system and custom) by id, from the roles list; empty until it loads. */
+export function useRoleNames(): Record<string, string> {
+  const { data } = useSWR<{ roles: RoleSummary[] }>(rolesPaths.roles, swrFetcher, { revalidateOnFocus: false });
+  return Object.fromEntries((data?.roles ?? []).map((r) => [r.id, r.name]));
 }
 
 export const ROLE_OPTIONS = Object.entries(ROLE_LABEL).map(([value, label]) => ({ value: value as Role, label }));

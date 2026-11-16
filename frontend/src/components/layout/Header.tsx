@@ -8,6 +8,7 @@ import { DEV_PERSONAS_ENABLED, DEV_SEED_PASSWORD } from '@/lib/devFlags';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
+import { formatRoles } from '@/components/owner/format';
 import { useToday } from '@/components/attendance/hooks';
 import { useCompanyTime } from '@/lib/hooks/useCompanyTime';
 import useSWR from 'swr';
@@ -135,7 +136,7 @@ export function Header() {
                   {user?.email ?? ''}
                 </p>
                 <p className="text-[11px] font-semibold text-text-primary mt-0.5 uppercase tracking-wide">
-                  {user?.role ? user.role.replace('_', ' ') : ''}
+                  {user ? formatRoles(user.roles, user.role) : ''}
                 </p>
               </div>
 

@@ -162,6 +162,28 @@ describe.skipIf(!hasTestDb)('Owner views and sets employee passwords (API)', { t
     expect((await post('temporary', other.id)).body.code).toBe('STATE_CONFLICT');
   });
 
+  it('confirm once: without password + code it needs a confirmation from the last 10 minutes', async () => {
+    const emp = await employee();
+    const bare = () =>
+      request(app)
+        .post('/api/auth/employee-passwords/reveal')
+        .set('Cookie', owner.cookie)
+        .set('Origin', ORIGIN)
+        .set('X-CSRF-Token', owner.csrf)
+        .send({ employeeId: emp.id });
+    await query('UPDATE sessions SET step_up_at = NULL WHERE employee_id = (SELECT id FROM employees WHERE email = $1)', [SEED_OWNER]);
+    const before = await bare();
+    expect(before.status).toBe(403);
+    expect(before.body.code).toBe('REAUTH_REQUIRED');
+    expect((await post('reveal', emp.id)).status).toBe(200); // confirms (stamps step_up_at)
+    expect((await bare()).status).toBe(200);
+    await query(
+      `UPDATE sessions SET step_up_at = now() - interval '11 minutes' WHERE employee_id = (SELECT id FROM employees WHERE email = $1)`,
+      [SEED_OWNER]
+    );
+    expect((await bare()).body.code).toBe('REAUTH_REQUIRED');
+  });
+
   it('a non-Owner cannot call it', async () => {
     const emp = await employee();
     const t = await post('temporary', emp.id);

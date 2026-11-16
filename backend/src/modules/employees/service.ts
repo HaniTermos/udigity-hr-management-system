@@ -16,6 +16,7 @@ import { openItemsFor as projectsOpenItemsFor, openItemsForMany as projectsOpenI
 import { invalidateCredentialsForReactivation, issueCredentialSetup, securitySummaries } from '../identity/service.js';
 import { openWorkFor as attendanceOpenWork } from '../attendance/service.js';
 import { clearViewablePassword, isViewableRole } from '../identity/passwordView.js';
+import { holdsRoleSql } from '../../shared/roleSql.js';
 import * as repo from './repo.js';
 import { ROLES } from './schemas.js';
 import type {
@@ -34,9 +35,10 @@ const actorId = (ctx: CommandContext) => (ctx.actor.kind === 'employee' ? ctx.ac
 // ---------------------------------------------------------------------------
 
 /** Notifications C6 re-check, access. */
-export async function getEmployeeStatus(db: Queryable, employeeId: string): Promise<{ id: string; role: Role; isActive: boolean } | null> {
+/** `roles` = every role held (primary first), for "is this person an active X" checks. */
+export async function getEmployeeStatus(db: Queryable, employeeId: string): Promise<{ id: string; role: Role; roles: Role[]; isActive: boolean } | null> {
   const r = await repo.findById(db, employeeId);
-  return r ? { id: r.id, role: r.role, isActive: r.is_active } : null;
+  return r ? { id: r.id, role: r.role, roles: repo.toDto(r).roles, isActive: r.is_active } : null;
 }
 
 /** BE5-R2: recipient contact for security/business emails (id, email, name, active only). */
@@ -62,7 +64,7 @@ export async function employeeNames(
 /** BL-11: active employees of one role (id + name), sorted by name. For pickers such as "Assign developer". */
 export async function activeEmployeesByRole(db: Queryable, role: Role): Promise<{ id: string; name: string }[]> {
   const { rows } = await db.query<{ id: string; full_name: string }>(
-    'SELECT id, full_name FROM employees WHERE role = $1 AND is_active = true ORDER BY full_name, id',
+    `SELECT e.id, e.full_name FROM employees e WHERE ${holdsRoleSql('e', '$1')} AND e.is_active = true ORDER BY e.full_name, e.id`,
     [role]
   );
   return rows.map((r) => ({ id: r.id, name: r.full_name }));
@@ -210,9 +212,33 @@ async function assertAssignableRole(db: Queryable, role: string): Promise<void> 
   }
 }
 
+/**
+ * Multi-role (999_staff_roles_multi): the additional roles for `primary`, deduplicated, without the primary,
+ * sorted. The Owner role is never combined with another: an Owner holds no additional roles, and 'owner' is
+ * never an additional role. Each role must be assignable.
+ */
+async function normalizeExtraRoles(db: Queryable, primary: Role, extras: readonly string[]): Promise<Role[]> {
+  const list = [...new Set(extras.map((r) => r.trim()).filter((r) => r && r !== primary))].sort();
+  if (list.length === 0) return [];
+  if (primary === 'owner' || list.includes('owner')) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'The Owner role cannot be combined with other roles.', {
+      additionalRoles: ['The Owner role cannot be combined with other roles'],
+    });
+  }
+  for (const r of list) {
+    try {
+      await assertAssignableRole(db, r);
+    } catch {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'A role does not exist or is no longer in use.', { additionalRoles: [`Unknown role: ${r}`] });
+    }
+  }
+  return list;
+}
+
 /** POST /api/employees → E-01. */
 export async function createEmployee(ctx: CommandContext, input: CreateEmployeeInput): Promise<CommandOutcome> {
   await assertAssignableRole(ctx.tx, input.role);
+  const extraRoles = await normalizeExtraRoles(ctx.tx, input.role, input.additionalRoles ?? []);
   if (await repo.emailTaken(ctx.tx, input.email)) return { kind: 'email_taken' };
   const created = await repo.insert(ctx.tx, {
     email: input.email,
@@ -222,12 +248,16 @@ export async function createEmployee(ctx: CommandContext, input: CreateEmployeeI
     department: input.department ?? null,
     jobTitle: input.jobTitle ?? null,
   });
+  if (extraRoles.length > 0) {
+    await repo.setExtraRoles(ctx.tx, created.id, extraRoles);
+    created.extra_roles = extraRoles;
+  }
   const setup = await issueCredentialSetup(ctx.tx, created.id, ctx.now, actorId(ctx));
   await audit(ctx, {
     eventName: 'account.created',
     entityType: 'employee',
     entityId: created.id,
-    after: { role: created.role, isActive: true, version: created.version },
+    after: { role: created.role, additionalRoles: extraRoles, isActive: true, version: created.version },
     payload: { securityTokenId: setup.securityTokenId },
     sourceWorkflow: 'WF-EMP-001',
   });
@@ -252,6 +282,17 @@ export async function updateEmployee(
 
   if (input.role && input.role !== target.role) await assertAssignableRole(ctx.tx, input.role);
 
+  // Multi-role: the additional roles after this edit. Not sent = keep them (cleared when the employee becomes
+  // an Owner; the new primary role is dropped from them).
+  const nextRole = input.role ?? target.role;
+  const currentExtras = target.role === 'owner' ? [] : [...(target.extra_roles ?? [])].sort();
+  const nextExtras = await normalizeExtraRoles(
+    ctx.tx,
+    nextRole,
+    input.additionalRoles ?? (nextRole === 'owner' ? [] : currentExtras)
+  );
+  const extrasChanged = nextExtras.join(',') !== currentExtras.join(',');
+
   const next = {
     email: input.email ?? target.email,
     fullName: input.fullName ?? target.full_name,
@@ -266,6 +307,7 @@ export async function updateEmployee(
     ['email', target.email, next.email],
     ['fullName', target.full_name, next.fullName],
     ['role', target.role, next.role],
+    ['additionalRoles', currentExtras.join(','), nextExtras.join(',')],
     ['phone', target.phone, next.phone],
     ['department', target.department, next.department],
     ['jobTitle', target.job_title, next.jobTitle],
@@ -273,11 +315,13 @@ export async function updateEmployee(
   for (const [k, b, a] of compare) if (b !== a) [before[k], after[k]] = [b, a];
   if (Object.keys(after).length === 0) return { kind: 'unchanged', employee: (await withSecurity(ctx.tx, [target]))[0] };
 
-  const roleChanged = next.role !== target.role;
+  const primaryChanged = next.role !== target.role;
+  // Any change to the roles held ends the employee's sessions (E-02), like a primary-role change.
+  const roleChanged = primaryChanged || extrasChanged;
   if (roleChanged) {
     // An Owner cannot change their own role (would drop their own access mid-session).
     if (id === actorId(ctx)) return { kind: 'self' };
-    if (target.role === 'owner' && target.is_active) {
+    if (primaryChanged && target.role === 'owner' && target.is_active) {
       const owners = await repo.lockActiveOwners(ctx.tx);
       if (owners.filter((o) => o !== id).length === 0) return { kind: 'last_owner' };
     }
@@ -286,10 +330,14 @@ export async function updateEmployee(
 
   const updated = await repo.update(ctx.tx, id, input.version, next);
   if (!updated) return { kind: 'conflict', currentVersion: (await repo.findById(ctx.tx, id))?.version ?? input.version };
+  if (extrasChanged || primaryChanged) {
+    await repo.setExtraRoles(ctx.tx, id, nextExtras);
+    updated.extra_roles = nextExtras;
+  }
 
   // Personal fields are kept out of the audit payload except the changed field names; role/email are
   // the security-relevant values and are recorded with before/after.
-  const securityKeys = ['role', 'email'];
+  const securityKeys = ['role', 'additionalRoles', 'email'];
   const pick = (o: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(o).map(([k, v]) => [k, securityKeys.includes(k) ? v : '(changed)']));
   await audit(ctx, {
@@ -307,8 +355,8 @@ export async function updateEmployee(
       eventName: 'account.role_changed',
       entityType: 'employee',
       entityId: id,
-      before: { role: target.role },
-      after: { role: updated.role },
+      before: { role: target.role, additionalRoles: currentExtras },
+      after: { role: updated.role, additionalRoles: nextExtras },
       reason: input.reason ?? null,
       sourceWorkflow: 'WF-EMP-001',
     });
@@ -316,7 +364,7 @@ export async function updateEmployee(
       name: 'account.role_changed',
       aggregateType: 'employee',
       aggregateId: id,
-      payload: { fromRole: target.role, toRole: updated.role },
+      payload: { fromRole: target.role, toRole: updated.role, fromAdditionalRoles: currentExtras.join(','), toAdditionalRoles: nextExtras.join(',') },
     });
     // An Owner's password is never viewable: drop the stored copy on promotion to Owner.
     if (!isViewableRole(updated.role)) await clearViewablePassword(ctx.tx, id);

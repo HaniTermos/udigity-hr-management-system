@@ -248,7 +248,7 @@ async function assertVersion(ctx: CommandContext, principal: Principal, r: repo.
 
 function actorPrincipal(ctx: CommandContext): Principal {
   if (ctx.actor.kind !== 'employee') throw new Error('correction command without an employee actor');
-  return { employeeId: ctx.actor.employeeId, role: ctx.actor.role, sessionState: ctx.actor.sessionState };
+  return { employeeId: ctx.actor.employeeId, role: ctx.actor.role, roles: ctx.actor.roles, sessionState: ctx.actor.sessionState };
 }
 
 async function conflictFor(ctx: CommandContext, principal: Principal, r: repo.CorrectionDbRow): Promise<HttpError> {

@@ -1,10 +1,11 @@
 /**
- * MOD-meetings — repository (raw parameterised SQL on this module's own tables only). Owner: BE4.
+ * MOD-meetings â€” repository (raw parameterised SQL on this module's own tables only). Owner: BE4.
  * Owned tables: meetings, meeting_attendees, meeting_changes.
  */
 import type { Queryable } from '../../db/pool.js';
 import { SqlParams } from '../../shared/sql.js';
 import type { MeetingStatus } from './schemas.js';
+import { holdsRoleSql, holdsAnyRoleSql } from '../../shared/roleSql.js';
 
 export interface MeetingRow {
   id: string;
@@ -166,10 +167,10 @@ export async function attendeeOptions(
   const params = new SqlParams();
   const where = ['e.is_active = true'];
   if (limitTo) {
-    where.push(`(e.id = ANY(${params.add(limitTo.ids)}::uuid[]) OR e.role = ANY(${params.add(limitTo.roles)}::text[]))`);
+    where.push(`(e.id = ANY(${params.add(limitTo.ids)}::uuid[]) OR ${holdsAnyRoleSql('e', `${params.add(limitTo.roles)}::text[]`)})`);
   }
   if (q.q) where.push(`e.full_name ILIKE ${params.add('%' + q.q.replace(/[\\%_]/g, (c) => '\\' + c) + '%')} ESCAPE '\\'`);
-  if (q.role) where.push(`e.role = ${params.add(q.role)}`);
+  if (q.role) where.push(holdsRoleSql('e', `${params.add(q.role)}::text`));
   const { rows } = await db.query<{ id: string; full_name: string; role: string }>(
     `SELECT e.id, e.full_name, e.role FROM employees e WHERE ${where.join(' AND ')} ORDER BY e.full_name, e.id LIMIT ${params.add(q.pageSize)}`,
     params.values

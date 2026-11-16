@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/Badge';
 import { IconButton } from '@/components/ui/IconButton';
 import { Table, TBody, TD, TH, THead, TableContainer, TR } from '@/components/ui/Table';
 import type { EmployeeRow, OpenItemsDto } from '@/lib/api/employees';
-import { formatClock, formatDayTime, formatRoleName } from './format';
+import { formatClock, formatDayTime, formatRoles, useRoleNames } from './format';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -47,6 +47,7 @@ export interface EmployeeTableProps {
 }
 
 export function EmployeeTable({ employees, timeZone, onOpen }: EmployeeTableProps) {
+  const roleNames = useRoleNames();
   return (
     <TableContainer>
       <Table>
@@ -86,7 +87,7 @@ export function EmployeeTable({ employees, timeZone, onOpen }: EmployeeTableProp
                     </div>
                   </div>
                 </TD>
-                <TD className="text-text-secondary">{formatRoleName(emp.role)}</TD>
+                <TD className="text-text-secondary">{formatRoles(emp.roles, emp.role, roleNames)}</TD>
                 <TD>
                   <Badge tone={emp.isActive ? 'success' : 'neutral'} hasDot={emp.isActive}>
                     {emp.isActive ? 'Active' : 'Deactivated'}

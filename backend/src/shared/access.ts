@@ -61,8 +61,45 @@ export type Action = `${string}.${string}`;
 
 export interface Principal {
   employeeId: string;
+  /** The role this call runs as (see AuthenticatedUser.role). */
   role: Role;
+  /** Every role held (multi-role, 999_staff_roles_multi). Absent = `[role]`. */
+  roles?: readonly Role[];
   sessionState: SessionState;
+}
+
+/** Every role of a principal or user, primary first (absent `roles` = the single `role`). */
+export function rolesOf(p: { role: Role; roles?: readonly Role[] }): readonly Role[] {
+  return p.roles && p.roles.length > 0 ? p.roles : [p.role];
+}
+
+/** True when the principal holds `role` as its primary or an additional role. */
+export function hasRole(p: { role: Role; roles?: readonly Role[] }, role: Role): boolean {
+  return rolesOf(p).includes(role);
+}
+
+/**
+ * Precedence when several held roles allow the same action: the request runs as the first of these that
+ * allows it, so the broadest built-in behaviour applies (Data Entry sees the whole directory, Call Center more
+ * deal tools than Developer). Custom roles come last, in the order held.
+ */
+const ROLE_PRECEDENCE: readonly Role[] = ['owner', 'data_entry', 'call_center', 'developer'];
+
+export function orderedRoles(p: { role: Role; roles?: readonly Role[] }): Role[] {
+  const held = rolesOf(p);
+  return [...ROLE_PRECEDENCE.filter((r) => held.includes(r)), ...held.filter((r) => !ROLE_PRECEDENCE.includes(r))];
+}
+
+/**
+ * Role-level answer for ONE role (ignores the 2FA state): the matrix row for a system role, a validated grant
+ * for a custom role. Used by the engine to union only the roles that hold the action.
+ */
+export function roleHoldsAction(role: Role, action: Action): boolean {
+  const policy = actionRegistry.get(action);
+  if (!policy) return false;
+  if (isSystemRole(role)) return policy.roles.includes(role);
+  if (!dynamicGrantFor(role, action)) return false;
+  return !isPrivilegedPolicy(policy) || isGrantableAction(policy, action);
 }
 
 export interface ResourceRef {
@@ -251,20 +288,23 @@ export function capabilitiesFor(principal: Principal): Action[] {
 export function can(principal: Principal, action: Action): boolean {
   const policy = actionRegistry.get(action);
   if (!policy) return false;
-  if (isSystemRole(principal.role)) {
-    if (!policy.roles.includes(principal.role)) return false;
-    if (principal.role === 'owner' && principal.sessionState !== 'active') return false;
-    return true;
-  }
-  // Custom role: capability maps list only what the holder can execute now (privileged rows need the
-  // holder's second factor, which the Principal does not carry; they are shown once it is verified).
-  return customRoleVerdict(policy, principal.role, action, null) === 'allowed';
+  // Multi-role: the capability is the union of the roles held.
+  return rolesOf(principal).some((role) => {
+    if (isSystemRole(role)) {
+      if (!policy.roles.includes(role)) return false;
+      if (role === 'owner' && principal.sessionState !== 'active') return false;
+      return true;
+    }
+    // Custom role: capability maps list only what the holder can execute now (privileged rows need the
+    // holder's second factor, which the Principal does not carry; they are shown once it is verified).
+    return customRoleVerdict(policy, role, action, null) === 'allowed';
+  });
 }
 
 export function principalFromRequest(req: Request): Principal {
   const u = req.user;
   if (!u) throw new HttpError(401, 'UNAUTHENTICATED', 'Authentication required');
-  return { employeeId: u.id, role: u.role, sessionState: u.sessionState };
+  return { employeeId: u.id, role: u.role, roles: rolesOf(u), sessionState: u.sessionState };
 }
 
 /** Marker on every `requireAction` middleware; read by the route guard check (`shared/routeGuard.ts`). */
@@ -295,7 +335,6 @@ export function requireAction(action: Action) {
       console.error('Access: undeclared action denied', { action, requestId: req.requestId });
       return res.status(403).json({ error: 'Permission denied', code: 'FORBIDDEN_ROLE' });
     }
-    const role = req.user.role;
     const forbidden = () => {
       if (policy.admin && deniedAdminRecorder) {
         void deniedAdminRecorder(req, action).catch((err: unknown) =>
@@ -306,25 +345,42 @@ export function requireAction(action: Action) {
     };
     const secondFactor = () =>
       res.status(403).json({ error: 'Two-factor authentication must be completed first', code: 'OWNER_2FA_REQUIRED' });
-    if (isSystemRole(role)) {
-      // The matrix roles: the declaration is the whole answer. `role_permissions` never widens them.
-      if (!policy.roles.includes(role)) return forbidden();
-      const ownerOnly = policy.admin || (policy.roles.length === 1 && policy.roles[0] === 'owner');
-      if (role === 'owner' && req.user.sessionState !== 'active' && ownerOnly) return secondFactor();
-      return next();
-    }
-    // Switch off → any other role id is refused on every action.
-    if (!CUSTOM_ROLES_ENABLED) return forbidden();
-    // Custom role: nothing by default; only a validated grant, loaded from the database. The load is
-    // awaited (cold process) so the answer is never "not loaded yet".
     const user = req.user;
-    const decide = () => {
-      const verdict = customRoleVerdict(policy, role, action, user);
-      if (verdict === 'allowed') return next();
-      if (verdict === 'second_factor_required') return secondFactor();
-      return forbidden();
+    // Multi-role (999_staff_roles_multi): try the held roles in precedence order; the first that allows the
+    // action becomes `req.user.role` for the rest of the request, so module code applies that role's rules.
+    const verdictFor = (role: Role): CustomRoleVerdict => {
+      if (isSystemRole(role)) {
+        // The matrix roles: the declaration is the whole answer. `role_permissions` never widens them.
+        if (!policy.roles.includes(role)) return 'forbidden';
+        const ownerOnly = policy.admin || (policy.roles.length === 1 && policy.roles[0] === 'owner');
+        if (role === 'owner' && user.sessionState !== 'active' && ownerOnly) return 'second_factor_required';
+        return 'allowed';
+      }
+      // Switch off → any other role id is refused on every action.
+      if (!CUSTOM_ROLES_ENABLED) return 'forbidden';
+      // Custom role: nothing by default; only a validated grant, loaded from the database.
+      return customRoleVerdict(policy, role, action, user);
     };
-    if (!dynamicRoleChecker) return forbidden();
+    const roles = orderedRoles(user);
+    const decide = () => {
+      let needsSecondFactor = false;
+      for (const role of roles) {
+        const verdict = verdictFor(role);
+        if (verdict === 'allowed') {
+          user.role = role;
+          return next();
+        }
+        if (verdict === 'second_factor_required') needsSecondFactor = true;
+      }
+      return needsSecondFactor ? secondFactor() : forbidden();
+    };
+    // Grants of custom roles are loaded from the database; the load is awaited (cold process) so the answer
+    // is never "not loaded yet". System-role-only holders answer synchronously, as before.
+    if (roles.every(isSystemRole) || !CUSTOM_ROLES_ENABLED) return decide();
+    if (!dynamicRoleChecker) {
+      // Without the checker a custom role holds nothing; a system role held next to it still counts.
+      return decide();
+    }
     return dynamicRoleChecker.ensureReady().then(decide, (err: unknown) => {
       console.error('Access: custom-role grants could not be loaded; denying', { action, requestId: req.requestId, message: (err as Error)?.message });
       return forbidden();

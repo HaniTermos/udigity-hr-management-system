@@ -44,7 +44,8 @@ export async function clearViewablePassword(client: Queryable, employeeId: strin
   );
 }
 
-export type ReadResult = { kind: 'ok'; password: string; setAt: Date } | { kind: 'none' } | { kind: 'unreadable' };
+/** `not_set` = no password at all yet (invitation not used); `none` = a password exists but has no viewable copy. */
+export type ReadResult = { kind: 'ok'; password: string; setAt: Date } | { kind: 'none' } | { kind: 'not_set' } | { kind: 'unreadable' };
 
 export async function readViewablePassword(client: Queryable, employeeId: string): Promise<ReadResult> {
   const { rows } = await client.query<{ view_ciphertext: string | null; view_key_id: string | null; view_set_at: Date | null }>(
@@ -52,7 +53,8 @@ export async function readViewablePassword(client: Queryable, employeeId: string
     [employeeId]
   );
   const r = rows[0];
-  if (!r?.view_ciphertext || !r.view_key_id || !r.view_set_at) return { kind: 'none' };
+  if (!r) return { kind: 'not_set' };
+  if (!r.view_ciphertext || !r.view_key_id || !r.view_set_at) return { kind: 'none' };
   try {
     const password = openSecret({ ciphertext: r.view_ciphertext, keyId: r.view_key_id }, aad(employeeId), be1Env.totp.keyring);
     return { kind: 'ok', password, setAt: new Date(r.view_set_at) };

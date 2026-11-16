@@ -110,7 +110,7 @@ export const reservationLost = (reason: ReservationEndReason | 'token_mismatch')
 // ---------------------------------------------------------------------------
 export function principalOf(ctx: CommandContext): Principal {
   if (ctx.actor.kind !== 'employee') throw new Error('Calling commands need an employee actor');
-  return { employeeId: ctx.actor.employeeId, role: ctx.actor.role, sessionState: ctx.actor.sessionState };
+  return { employeeId: ctx.actor.employeeId, role: ctx.actor.role, roles: ctx.actor.roles, sessionState: ctx.actor.sessionState };
 }
 
 /**

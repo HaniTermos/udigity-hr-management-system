@@ -30,7 +30,10 @@ export type Actor =
   | {
       kind: 'employee';
       employeeId: string;
+      /** The role the request runs as (narrowed by requireAction for multi-role holders). */
       role: Role;
+      /** Every role held (multi-role); absent = `[role]`. */
+      roles?: readonly Role[];
       sessionId: string;
       sessionState: SessionState;
     }
@@ -48,7 +51,7 @@ export interface CommandContext {
 export function actorFromRequest(req: Request): Actor {
   const u = req.user;
   if (!u) throw new Error('actorFromRequest called on an unauthenticated request');
-  return { kind: 'employee', employeeId: u.id, role: u.role, sessionId: u.sessionId, sessionState: u.sessionState };
+  return { kind: 'employee', employeeId: u.id, role: u.role, roles: u.roles ?? [u.role], sessionId: u.sessionId, sessionState: u.sessionState };
 }
 
 /** Run one user command in one transaction. Commits on resolve, rolls back on throw. */

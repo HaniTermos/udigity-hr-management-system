@@ -16,6 +16,8 @@ import type { Role } from '../../middleware/auth.js';
 import {
   dynamicGrantFor,
   isSystemRole,
+  orderedRoles,
+  roleHoldsAction,
   type AccessDecision,
   type AccessEngine,
   type Action,
@@ -337,7 +339,65 @@ export function createAccessEngine(options: EngineOptions = {}): AccessEngine {
     return self;
   }
 
-  return { check, checkMany, scopeFilter };
+  // -------------------------------------------------------------------------------------------------
+  // Multi-role (999_staff_roles_multi): the answer is the UNION of the roles held that hold the action.
+  // Each role is evaluated exactly as a single-role principal (the rule table is per role), then merged:
+  // any allow wins, the broadest level wins (owner > full > context_limited).
+  // -------------------------------------------------------------------------------------------------
+  const asRole = (p: Principal, role: Role): Principal => ({ employeeId: p.employeeId, role, roles: [role], sessionState: p.sessionState });
+
+  /** Held roles that hold `action` (all held roles when none does, so the single-role denial is unchanged). */
+  function engineRoles(p: Principal, action: Action): Role[] {
+    const held = orderedRoles(p);
+    if (held.length <= 1) return held;
+    const holding = held.filter((r) => roleHoldsAction(r, action));
+    return holding.length > 0 ? holding : [held[0]];
+  }
+
+  const LEVEL_RANK: Record<string, number> = { owner: 3, full: 2, context_limited: 1 };
+  const DENIAL_RANK: Record<string, number> = { hidden_by_policy: 3, permission_denied: 2, not_found: 1 };
+
+  function merge(a: AccessDecision | undefined, b: AccessDecision): AccessDecision {
+    if (!a) return b;
+    if (a.allowed && b.allowed) return LEVEL_RANK[b.level] > LEVEL_RANK[a.level] ? b : a;
+    if (a.allowed) return a;
+    if (b.allowed) return b;
+    return DENIAL_RANK[b.reason] > DENIAL_RANK[a.reason] ? b : a;
+  }
+
+  async function checkUnion(db: Queryable, principal: Principal, action: Action, ref: ResourceRef): Promise<AccessDecision> {
+    const roles = engineRoles(principal, action);
+    if (roles.length === 1) return check(db, asRole(principal, roles[0]), action, ref);
+    let out: AccessDecision | undefined;
+    for (const role of roles) {
+      out = merge(out, await check(db, asRole(principal, role), action, ref));
+      if (out.allowed && out.level !== 'context_limited') break;
+    }
+    return out ?? DENY_PERMISSION;
+  }
+
+  async function checkManyUnion(db: Queryable, principal: Principal, action: Action, refs: ResourceRef[]): Promise<Map<string, AccessDecision>> {
+    const roles = engineRoles(principal, action);
+    if (roles.length === 1) return checkMany(db, asRole(principal, roles[0]), action, refs);
+    const out = new Map<string, AccessDecision>();
+    for (const role of roles) {
+      const part = await checkMany(db, asRole(principal, role), action, refs);
+      for (const [id, d] of part) out.set(id, merge(out.get(id), d));
+    }
+    return out;
+  }
+
+  function scopeFilterUnion(principal: Principal, action: Action, type: ResourceType, o: ScopeOptions): string {
+    const roles = engineRoles(principal, action);
+    if (roles.length === 1) return scopeFilter(asRole(principal, roles[0]), action, type, o);
+    // Every part stays in the OR, TRUE included: a part may have added `$n` parameters to the shared list, and
+    // Postgres rejects a statement with an unreferenced parameter. `FALSE` parts add none.
+    const parts = roles.map((role) => scopeFilter(asRole(principal, role), action, type, o));
+    const live = parts.filter((p) => p !== 'FALSE');
+    return live.length === 0 ? 'FALSE' : `(${live.join(' OR ')})`;
+  }
+
+  return { check: checkUnion, checkMany: checkManyUnion, scopeFilter: scopeFilterUnion };
 }
 
 /**

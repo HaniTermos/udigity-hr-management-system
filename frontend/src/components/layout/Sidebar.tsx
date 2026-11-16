@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Icon } from '@/components/ui/Icon';
 import { useCapabilityCheck } from '@/lib/hooks/useCapability';
+import { formatRoles } from '@/components/owner/format';
 import { activeHref, PROFILE_ITEM, visibleSections, type NavItemDef } from '@/lib/nav';
 
 export function Sidebar() {
@@ -15,15 +16,8 @@ export function Sidebar() {
   const { user } = useAuth();
   const allowed = useCapabilityCheck();
 
-  // Role subtitle for sidebar header
-  const roleDisplay =
-    user?.role === 'owner'
-      ? 'Owner / Admin'
-      : user?.role === 'data_entry'
-        ? 'Data Entry'
-        : user?.role === 'developer'
-          ? 'Developer'
-          : 'Call Center';
+  // Role subtitle for sidebar header: every role held (multi-role), e.g. "Call Center + Data Entry".
+  const roleDisplay = user?.role === 'owner' ? 'Owner / Admin' : user ? formatRoles(user.roles, user.role) : '';
 
   // Capability-driven: items appear only when `/me` grants their action (lib/nav.ts).
   const sections = visibleSections(allowed);
