@@ -159,6 +159,24 @@ describe.skipIf(!hasTestDb)('FX-MAIL set-password links (invitation and password
     expect((await login(emp.email, 'another new passphrase')).status).toBe(401);
   });
 
+  it('no password yet: "send reset link" re-issues the invitation (old link superseded, new one works)', async () => {
+    const emp = await invite();
+    await deliverAll();
+    const first = linkFor(emp.email);
+    mailSink.clear();
+
+    const r = await request(app).post('/api/auth/password-reset/request').set('Origin', ORIGIN).send({ email: emp.email });
+    expect(r.status).toBe(202);
+    await deliverAll();
+    const second = linkFor(emp.email);
+    expect(second.template).toBe('security.credential_setup');
+    expect(second.token).not.toBe(first.token);
+
+    expect((await complete(first.token)).body.code).toBe('RESET_LINK_INVALID');
+    expect((await complete(second.token)).status).toBe(200);
+    expect((await login(emp.email, NEW_PASSWORD)).status).toBe(200);
+  });
+
   it('invitation: an expired link is refused and sets no password', async () => {
     const emp = await invite();
     await deliverAll();

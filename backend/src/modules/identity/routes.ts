@@ -53,6 +53,7 @@ import { outbox } from '../../shared/outbox.js';
 import { principalFromRequest, requireAction } from '../../shared/access.js';
 import { capabilitiesFor } from './schemas.js';
 import { tokenHash, tokenHashCandidates } from './keys.js';
+import { issueCredentialSetup } from './service.js';
 import { HELD_ROLES_SQL } from '../../shared/roleSql.js';
 import { applyAssignedPassword, isViewableRole, readViewablePassword, storeViewablePassword, temporaryPassword } from './passwordView.js';
 import { COMMON_PASSWORD_MESSAGE, EMAIL_IN_PASSWORD_MESSAGE, containsEmailName, isCommonPassword } from './passwordPolicy.js';
@@ -1317,14 +1318,37 @@ router.post('/password-reset/request', resetRequestLimiter, async (req: Request,
     const withinCap = resetRequestsPerEmail.add(emailKey(email)) <= RESET_REQUESTS_PER_EMAIL_PER_HOUR;
 
     if (withinCap) await withTransaction(async (client) => {
-      const { rows } = await client.query<{ id: string; email: string; role: string }>(
-        `SELECT e.id, e.email, e.role FROM employees e
-         JOIN credentials c ON c.employee_id = e.id
+      const { rows } = await client.query<{ id: string; email: string; role: string; has_password: boolean }>(
+        `SELECT e.id, e.email, e.role, (c.employee_id IS NOT NULL) AS has_password FROM employees e
+         LEFT JOIN credentials c ON c.employee_id = e.id
          WHERE LOWER(e.email) = LOWER($1) AND e.is_active = true LIMIT 1`,
         [email]
       );
       const employee = rows[0];
       if (!employee) return;
+
+      // 2026-11-16: an active employee who never set a password (invitation lost, expired, or sent while email was off)
+      // used to get nothing here, silently. Re-issue the invitation instead (same set-password page; earlier
+      // invitation links are superseded by issueCredentialSetup). Same response either way, so nothing is revealed.
+      if (!employee.has_password) {
+        const setup = await issueCredentialSetup(client, employee.id, now, null);
+        await recordAuditEvent(client, {
+          eventName: 'credential_setup.reissued', // placeholder name; needs approval (G2)
+          entityType: 'employee',
+          entityId: employee.id,
+          clientIp,
+          requestId: req.requestId,
+          payload: { securityTokenId: setup.securityTokenId, via: 'password_reset_request' },
+          sourceWorkflow: 'WF-AUTH-002',
+        });
+        await outbox.emit(client, {
+          name: 'account.created',
+          aggregateType: 'employee',
+          aggregateId: employee.id,
+          payload: { securityTokenId: setup.securityTokenId, reissued: true },
+        });
+        return;
+      }
 
       await client.query(
         `UPDATE security_tokens SET superseded_at = CURRENT_TIMESTAMP
