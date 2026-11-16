@@ -13,6 +13,7 @@
     "seed": "tsx src/db/seed.ts",
     "seed:demo": "tsx src/db/seed-demo.ts",
     "owner:bootstrap": "tsx src/modules/identity/bootstrap.ts",
+    "employee:password": "tsx src/modules/identity/employeePassword.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

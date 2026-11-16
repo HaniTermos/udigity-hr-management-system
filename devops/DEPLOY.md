@@ -256,6 +256,20 @@ docker compose -f docker-compose.prod.yml run --rm backend \
   node dist/modules/identity/bootstrap.js --encrypt-existing
 ```
 
+**Employee access without email.** The default is the emailed invitation / reset link (section 10). When email is
+not an option, the operator can give an **existing, active, non-Owner** employee a temporary password from the
+terminal. Create the employee in the app first (Employees → Add), then:
+
+```sh
+docker compose -f docker-compose.prod.yml run --rm backend \
+  node dist/modules/identity/employeePassword.js --email <employee e-mail> --reason "handed over in person"
+```
+
+It prints the password once (four groups of five characters). It also clears any sign-in lockout, voids earlier
+invitation and reset links, ends the employee's sessions, and audits `password.set_by_operator` with the reason.
+Hand the password over privately (in person or by phone, not chat or email), and have the employee change it in **Profile**.
+Owners are refused: use the reset link or `bootstrap.js` above.
+
 ## 10. Smoke test and real email
 
 ```sh
