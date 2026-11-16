@@ -43,6 +43,7 @@ case "${1:-deploy}" in
     echo "NOTE: image rollback is safe only if the release you are leaving ran no non-additive migration (DEPLOY.md 12)."
     cur="$(current_tag)"; write_tag "$PREV"; [ -z "$cur" ] || echo "$cur" > "$ROOT/.previous-tag"
     "${DC[@]}" up -d --wait --wait-timeout 240 --scale backup=1
+    "${DC[@]}" restart nginx >/dev/null   # re-resolve the recreated app containers (see the deploy path below)
     "${DC[@]}" ps; exit 0 ;;
   deploy) ;;
   *) echo "usage: deploy.sh [deploy|rollback]" >&2; exit 2 ;;
@@ -74,5 +75,8 @@ echo "== db + migrate =="
 write_tag "$TAG"        # persist only after the migration succeeded
 echo "== up =="
 "${DC[@]}" up -d --wait --wait-timeout 240 --scale backup=1 || { "${DC[@]}" ps; echo "stack did not become healthy; rollback: devops/scripts/deploy.sh rollback" >&2; exit 1; }
+# 2026-11-16: the bundled nginx resolves backend/frontend once at start. When only the app containers are recreated (new image
+# tag, nginx unchanged) it kept the OLD container addresses and every /api request answered 502. Restart it so it re-resolves.
+"${DC[@]}" restart nginx >/dev/null && "${DC[@]}" up -d --wait --wait-timeout 60 nginx
 "${DC[@]}" ps
 echo "deployed $TAG (previous: $(cat "$ROOT/.previous-tag" 2>/dev/null || echo none))"
