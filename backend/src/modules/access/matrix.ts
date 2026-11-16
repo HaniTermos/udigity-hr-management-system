@@ -70,6 +70,8 @@ export const AUTHZ_MATRIX: Readonly<Record<string, MatrixRow>> = Object.freeze({
   'employee.update': row('3.2', [O], 'Role change ends sessions', true),
   'employee.deactivate': row('3.2', [O], 'Not self; not the last active Owner', true),
   'employee.activate': row('3.2', [O], 'DEMO OQ-14', true),
+  // Owner decision 2026-11-16: smart delete (no history → removed; history → anonymized). Not self, not the last Owner.
+  'employee.delete': ownerOnlyRow('3.2', 'Smart delete; name retyped to confirm; audited employee.deleted'),
   'employee.read_open_items': ownerOnlyRow('3.2', 'OWN-003 open-work impact; BL-06 (BE1-R4)'),
   'profile.read': row('3.2', ALL, 'Own'),
   'profile.update': row('3.2', ALL, 'Own; DEMO OQ-13'),

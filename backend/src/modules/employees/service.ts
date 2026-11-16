@@ -13,7 +13,7 @@ import { audit, type CommandContext } from '../../shared/tx.js';
 import { openItemsFor as callsOpenItemsFor, openFollowUpCounts } from '../calls/service.js';
 import { openItemsFor as dealsOpenItemsFor, openItemsForMany as dealsOpenItemsForMany } from '../deals/service.js';
 import { openItemsFor as projectsOpenItemsFor, openItemsForMany as projectsOpenItemsForMany } from '../projects/service.js';
-import { invalidateCredentialsForReactivation, issueCredentialSetup, securitySummaries } from '../identity/service.js';
+import { invalidateCredentialsForReactivation, issueCredentialSetup, revokeAllSessions, securitySummaries } from '../identity/service.js';
 import { openWorkFor as attendanceOpenWork } from '../attendance/service.js';
 import { clearViewablePassword, isViewableRole } from '../identity/passwordView.js';
 import { holdsRoleSql } from '../../shared/roleSql.js';
@@ -379,7 +379,8 @@ export async function setEmployeeStatus(
   input: { isActive: boolean; version: number; reason?: string }
 ): Promise<CommandOutcome> {
   const target = await repo.findById(ctx.tx, id, true);
-  if (!target) return { kind: 'not_found' };
+  // A deleted (anonymized) account can never be reactivated.
+  if (!target || target.deleted_at) return { kind: 'not_found' };
   if (target.version !== input.version) return { kind: 'conflict', currentVersion: target.version, current: repo.toDto(target) }; // BL-09
   if (target.is_active === input.isActive) return { kind: 'unchanged', employee: (await withSecurity(ctx.tx, [target]))[0] };
 
@@ -431,4 +432,91 @@ export async function setEmployeeStatus(
   }
   // OQ-14 (Demonstration alternative — not approved): reactivation does not restore assignments.
   return { kind: 'ok', employee: (await withSecurity(ctx.tx, [updated]))[0] };
+}
+
+export type DeleteOutcome =
+  | { kind: 'removed' | 'anonymized' }
+  | { kind: 'not_found' }
+  | { kind: 'conflict'; currentVersion: number }
+  | { kind: 'self' }
+  | { kind: 'last_owner' }
+  | { kind: 'name_mismatch' };
+
+/** The account's own rows (not history). Order matters: 2FA factors point at enrollment tokens. */
+const OWN_ROWS_SQL = [
+  'DELETE FROM sessions WHERE employee_id = $1',
+  'DELETE FROM two_factor_recovery_codes WHERE employee_id = $1',
+  'DELETE FROM two_factor_factors WHERE employee_id = $1',
+  'DELETE FROM security_tokens WHERE employee_id = $1',
+  'DELETE FROM credentials WHERE employee_id = $1',
+  'DELETE FROM employee_roles WHERE employee_id = $1',
+  'DELETE FROM employee_schedules WHERE employee_id = $1',
+  'DELETE FROM notification_deliveries WHERE recipient_id = $1',
+  'DELETE FROM reminders WHERE recipient_id = $1',
+  'DELETE FROM idempotency_records WHERE actor_id = $1',
+];
+
+/**
+ * DELETE /api/employees/:id (Owner decision 2026-11-16, migration 999_staff_z_employee_delete) — "smart delete":
+ * no work history → the account is removed completely; any history (every history FK is ON DELETE RESTRICT, so the
+ * database decides) → the row stays for that history but its personal data is erased and it can never sign in or
+ * be reactivated. Never the caller, never the last active Owner; the Owner retypes the full name to confirm.
+ */
+export async function deleteEmployee(
+  ctx: CommandContext,
+  id: string,
+  input: { version: number; confirmName: string; reason?: string }
+): Promise<DeleteOutcome> {
+  const target = await repo.findById(ctx.tx, id, true);
+  if (!target || target.deleted_at) return { kind: 'not_found' };
+  if (target.version !== input.version) return { kind: 'conflict', currentVersion: target.version };
+  if (id === actorId(ctx)) return { kind: 'self' };
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (norm(input.confirmName) !== norm(target.full_name)) return { kind: 'name_mismatch' };
+  if (target.role === 'owner' && target.is_active) {
+    const owners = await repo.lockActiveOwners(ctx.tx);
+    if (owners.filter((o) => o !== id).length === 0) return { kind: 'last_owner' };
+  }
+
+  const auditBase = {
+    entityType: 'employee',
+    entityId: id,
+    before: { role: target.role, additionalRoles: target.extra_roles ?? [], isActive: target.is_active, version: target.version },
+    reason: input.reason ?? null,
+    securityEvent: true,
+    sourceWorkflow: 'WF-EMP-001',
+  };
+
+  // 1) Try the full removal inside a savepoint; a foreign-key refusal means work history exists:
+  //    23001 restrict_violation (ON DELETE RESTRICT) or 23503 foreign_key_violation (NO ACTION).
+  await ctx.tx.query('SAVEPOINT employee_delete');
+  try {
+    for (const sql of OWN_ROWS_SQL) await ctx.tx.query(sql, [id]);
+    await ctx.tx.query('DELETE FROM employees WHERE id = $1', [id]);
+    await ctx.tx.query('RELEASE SAVEPOINT employee_delete');
+    await audit(ctx, { ...auditBase, eventName: 'employee.deleted', payload: { mode: 'removed' } }); // placeholder name (G2)
+    await outbox.emit(ctx.tx, { name: 'account.deactivated', aggregateType: 'employee', aggregateId: id });
+    return { kind: 'removed' };
+  } catch (err) {
+    await ctx.tx.query('ROLLBACK TO SAVEPOINT employee_delete');
+    const code = (err as { code?: string }).code;
+    if (code !== '23001' && code !== '23503') throw err;
+  }
+
+  // 2) History exists: erase the personal data, keep the row for the records that point at it.
+  const ended = await revokeAllSessions(ctx.tx, id, 'account_deactivated', {
+    requestId: ctx.requestId,
+    cause: 'account_deleted',
+    sourceWorkflow: 'WF-EMP-001',
+  });
+  for (const sql of OWN_ROWS_SQL.slice(1, 7)) await ctx.tx.query(sql, [id]); // 2FA, tokens, password, roles, schedule
+  await ctx.tx.query(
+    `UPDATE employees SET full_name = 'Deleted employee', email = $2, phone = NULL, department = NULL, job_title = NULL,
+       is_active = false, deleted_at = CURRENT_TIMESTAMP, version = version + 1, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1`,
+    [id, `deleted+${id}@deleted.invalid`]
+  );
+  await audit(ctx, { ...auditBase, eventName: 'employee.deleted', payload: { mode: 'anonymized', endedSessions: ended.length } });
+  await outbox.emit(ctx.tx, { name: 'account.deactivated', aggregateType: 'employee', aggregateId: id });
+  return { kind: 'anonymized' };
 }

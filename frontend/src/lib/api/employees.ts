@@ -102,6 +102,17 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput): Pr
   return api.patch<EmployeeRow>(employeesPaths.detail(id), input);
 }
 
+/**
+ * Owner only. Smart delete: `removed` = no work history, the account is gone; `anonymized` = history exists, the
+ * personal data is erased and the account shows as "Deleted employee" in old records.
+ */
+export async function deleteEmployee(
+  id: string,
+  input: { version: number; confirmName: string; reason?: string },
+): Promise<{ ok: true; mode: 'removed' | 'anonymized' }> {
+  return api.del<{ ok: true; mode: 'removed' | 'anonymized' }>(employeesPaths.detail(id), input);
+}
+
 export async function setEmployeeActive(
   id: string,
   input: { isActive: boolean; version: number; reason?: string },

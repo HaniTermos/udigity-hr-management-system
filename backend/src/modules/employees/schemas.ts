@@ -17,6 +17,7 @@ export const EMPLOYEE_ACTIONS = defineMatrixActions([
   'employee.update',
   'employee.deactivate',
   'employee.activate',
+  'employee.delete',
   // GET /api/employees/me (own profile, SHR-006)
   'profile.read',
   'profile.update',
@@ -75,6 +76,15 @@ export const StatusBodySchema = z
   .object({
     isActive: z.boolean(),
     version: z.number().int().positive(),
+    reason: safeString().trim().max(500).optional(),
+  })
+  .strict();
+
+/** DELETE /api/employees/:id — the Owner retypes the employee's full name to confirm. */
+export const DeleteEmployeeSchema = z
+  .object({
+    version: z.number().int().positive(),
+    confirmName: safeString().trim().min(1).max(255),
     reason: safeString().trim().max(500).optional(),
   })
   .strict();

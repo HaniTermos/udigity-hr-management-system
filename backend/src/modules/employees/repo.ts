@@ -23,10 +23,12 @@ export interface EmployeeRecord {
   version: number;
   created_at: Date;
   updated_at: Date;
+  /** Set when the Owner deleted the account and it was anonymized (999_staff_z_employee_delete). */
+  deleted_at: Date | null;
 }
 
 const COLUMNS =
-  'id, email, full_name, role, phone, department, job_title, is_active, version, created_at, updated_at, ' +
+  'id, email, full_name, role, phone, department, job_title, is_active, version, created_at, updated_at, deleted_at, ' +
   'ARRAY(SELECT er.role_id FROM employee_roles er WHERE er.employee_id = employees.id AND er.role_id <> employees.role ORDER BY er.role_id) AS extra_roles';
 
 export function toDto(r: EmployeeRecord): EmployeeDto {
@@ -60,7 +62,8 @@ const SORT = { fullName: 'full_name', email: 'email', role: 'role', createdAt: '
 
 export async function list(db: Queryable, q: EmployeeListQuery): Promise<{ rows: EmployeeRecord[]; total: number }> {
   const p = new SqlParams();
-  const where: string[] = ['TRUE'];
+  // Deleted (anonymized) accounts are kept only for history; they never appear in the directory.
+  const where: string[] = ['deleted_at IS NULL'];
   if (q.q) {
     const like = p.add(`%${q.q.toLowerCase().replace(/[%_\\]/g, '\\$&')}%`);
     where.push(`(LOWER(full_name) LIKE ${like} OR LOWER(email) LIKE ${like})`);

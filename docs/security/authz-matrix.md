@@ -132,6 +132,7 @@ Context-limited items never appear in general business search (Table RT rule 4).
 | `employee.list`, `employee.read` | Y | N | N | N | Directory is Owner only (Confirmed) |
 | `employee.create`, `employee.update` (name, email, role, department) | Y | N | N | N | Role change ends sessions (`account.role_changed`) |
 | `employee.deactivate` / `employee.activate` | Y (not self; not the last active Owner) | N | N | N | Version check. Reactivation does not restore assignments (OQ-14, **DEMO**) |
+| `employee.delete` | Y (not self; not the last active Owner) | N | N | N | Owner decision 2026-11-16, smart delete: no work history → account removed; history → personal data erased, row kept as "Deleted employee", never reactivatable. Full name retyped; audited `employee.deleted` (mode); never grantable |
 | `employee.read_open_items` | Y | N | N | N | OWN-003 open-work impact (BE4-R5 ops). Added BL-06 (BE1-R4), as declared |
 | `role.list`, `role.read`, `role.create`, `role.update`, `role.delete`, `permission.list` | Y | N | N | N | Roles & Permissions Studio (SCR-OWN-012, migration 014). Admin + 2FA. Never grantable (§3.11). Added 2026-10-28 (F-ACCESS, A-19) |
 | `profile.read` | Own | Own | Own | Own | |

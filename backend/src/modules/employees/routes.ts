@@ -15,6 +15,7 @@ import { runCommand } from '../../shared/tx.js';
 import { revokeAllSessions } from '../identity/service.js';
 import {
   CreateEmployeeSchema,
+  DeleteEmployeeSchema,
   EmployeeListQuerySchema,
   IdParamSchema,
   StatusBodySchema,
@@ -175,5 +176,31 @@ router.patch(
     }
   }
 );
+
+// DELETE /api/employees/:id (Owner) — smart delete: removed when there is no history, otherwise anonymized.
+router.delete('/:id', authenticate, requireAction('employee.delete'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = IdParamSchema.parse(req.params);
+    const body = DeleteEmployeeSchema.parse(req.body);
+    const out = await runCommand(req, (ctx) => service.deleteEmployee(ctx, id, body));
+    switch (out.kind) {
+      case 'removed':
+      case 'anonymized':
+        return res.status(200).json({ ok: true, mode: out.kind });
+      case 'not_found':
+        return res.status(404).json({ error: 'Employee not found', code: 'NOT_FOUND' });
+      case 'conflict':
+        return res.status(409).json({ error: 'This employee was changed by someone else. Reload and try again.', code: 'VERSION_CONFLICT', currentVersion: out.currentVersion });
+      case 'self':
+        return res.status(409).json({ error: 'You cannot delete your own account', code: 'CANNOT_DEACTIVATE_SELF' });
+      case 'last_owner':
+        return res.status(409).json({ error: 'The last active Owner cannot be deleted', code: 'LAST_ACTIVE_OWNER' });
+      case 'name_mismatch':
+        return res.status(400).json({ error: 'The name does not match', code: 'VALIDATION_ERROR', details: { confirmName: ['Type the full name exactly as shown'] } });
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
 
 export default router;

@@ -16,6 +16,7 @@ import {
   createEmployee,
   employeesPaths,
   getOpenItems,
+  deleteEmployee,
   setEmployeeActive,
   updateEmployee,
   type EmployeeRow,
@@ -102,6 +103,7 @@ function EmployeeForm({
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [roleOpen, setRoleOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [passwordMode, setPasswordMode] = useState<PasswordDialogMode | null>(null);
 
   async function handleSendReset() {
@@ -264,6 +266,9 @@ function EmployeeForm({
                 Reactivate…
               </Button>
             )}
+            <Button type="button" variant="link" className="text-status-danger-fg" onClick={() => setDeleteOpen(true)}>
+              Delete account…
+            </Button>
           </div>
           <p className="text-xs text-text-muted leading-relaxed">
             Send reset link queues an email; delivery failures appear in Delivery monitor.
@@ -329,6 +334,17 @@ function EmployeeForm({
           />
           {passwordMode && (
             <EmployeePasswordDialog key={passwordMode} employee={employee} mode={passwordMode} onClose={() => setPasswordMode(null)} onSaved={onSaved} />
+          )}
+          {deleteOpen && (
+            <DeleteAccountDialog
+              employee={employee}
+              onClose={() => setDeleteOpen(false)}
+              onDeleted={(m) => {
+                setDeleteOpen(false);
+                onSaved(m);
+                onClose();
+              }}
+            />
           )}
           <StatusDialog
             employee={employee}
@@ -552,6 +568,84 @@ function StatusDialog({
         )}
         <Textarea label="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
         {error !== null && <Alert tone="danger" title="Could not update the account" body={errorText(error)} />}
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Owner decision 2026-11-16: delete an employee account. The server decides: no work history → removed completely;
+ * history → personal data erased and shown as "Deleted employee" in old records. The Owner retypes the full name.
+ */
+function DeleteAccountDialog({
+  employee,
+  onClose,
+  onDeleted,
+}: {
+  employee: EmployeeRow;
+  onClose: () => void;
+  onDeleted: (message: string) => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const matches = norm(typed) === norm(employee.fullName);
+
+  async function confirm() {
+    if (!matches) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await deleteEmployee(employee.id, { version: employee.version, confirmName: typed });
+      onDeleted(
+        r.mode === 'removed'
+          ? `${employee.fullName}'s account was deleted`
+          : `${employee.fullName}'s account was deleted; past work stays as "Deleted employee"`,
+      );
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      isOpen
+      onClose={busy ? () => undefined : onClose}
+      title="Delete account"
+      description={`This cannot be undone. ${employee.fullName} is signed out and can never sign in again.`}
+      maxWidth="md"
+      footer={
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="button" variant="destructive" onClick={() => void confirm()} isLoading={busy} disabled={busy || !matches}>
+            Delete permanently
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <ul className="list-disc pl-5 space-y-1 text-[13px] text-text-secondary">
+          <li>If {employee.fullName} has no work in the system yet, the account is removed completely.</li>
+          <li>
+            If they have past work (calls, deals, attendance, tasks…), that work is kept, and their name, email, phone and password are
+            erased. Old records will show &quot;Deleted employee&quot;.
+          </li>
+          <li>Their email address becomes free to use for a new account.</li>
+          <li>To only stop access for now, use Deactivate instead.</li>
+        </ul>
+        <Input
+          label={`Type ${employee.fullName} to confirm`}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          autoComplete="off"
+          placeholder={employee.fullName}
+        />
+        {error !== null && <Alert tone="danger" title="Could not delete the account" body={errorText(error)} />}
       </div>
     </Dialog>
   );
