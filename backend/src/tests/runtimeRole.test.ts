@@ -49,6 +49,31 @@ describe.skipIf(!hasTestDb)('Actual Database Connection & Runtime Role Privilege
     await pool.end();
   });
 
+  // 2026-11-16 incident: 999_staff_z granted DELETE on employees and production refused to start. The app role must
+  // never delete employees directly; it removes unused accounts only through udigity_remove_unused_employee().
+  it('employee deletion as udigity_app: no DELETE on employees, account tables deletable, function removes only unused', async () => {
+    await asAppRole(async (client) => {
+      expect(await runtimeRoleProblems(client)).toEqual([]);
+      const { rows: owner } = await client.query<{ id: string }>(`SELECT id FROM employees WHERE role = 'owner' LIMIT 1`);
+      expect(await errorCodeOf(client, 'DELETE FROM employees WHERE id = $1', [owner[0].id])).toBe('42501');
+      expect(await errorCodeOf(client, 'DELETE FROM employee_schedules WHERE false')).toBe('42501');
+      expect(await errorCodeOf(client, 'DELETE FROM credentials WHERE false')).toBe('42501');
+      for (const t of ['employee_roles', 'two_factor_recovery_codes']) {
+        expect(await errorCodeOf(client, `DELETE FROM ${t} WHERE false`)).toBeNull();
+      }
+      // An Owner with history is refused and kept; a fresh account with no history is removed.
+      const kept = await client.query<{ removed: boolean }>('SELECT udigity_remove_unused_employee($1) AS removed', [owner[0].id]);
+      expect(kept.rows[0].removed).toBe(false);
+      expect((await client.query('SELECT 1 FROM employees WHERE id = $1', [owner[0].id])).rowCount).toBe(1);
+      const fresh = await client.query<{ id: string }>(
+        `INSERT INTO employees (email, full_name, role, is_active) VALUES ($1, 'Unused', 'developer', true) RETURNING id`,
+        [`unused.${Date.now()}@test.local`]
+      );
+      const gone = await client.query<{ removed: boolean }>('SELECT udigity_remove_unused_employee($1) AS removed', [fresh.rows[0].id]);
+      expect(gone.rows[0].removed).toBe(true);
+    });
+  });
+
   it('determines current_user, session_user, and current_database via backend pool without public routes', async () => {
     const { rows } = await query<{ current_user: string; session_user: string; current_database: string }>(
       'SELECT current_user, session_user, current_database()'

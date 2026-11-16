@@ -86,7 +86,11 @@ describe.skipIf(!hasTestDb)('Owner deletes an employee account', { timeout: 60_0
     expect(row).toMatchObject({ full_name: 'Deleted employee', is_active: false, phone: null });
     expect(row.email).not.toBe(e.email);
     expect(row.deleted_at).not.toBeNull();
-    expect((await query('SELECT 1 FROM credentials WHERE employee_id = $1', [e.id])).rowCount).toBe(0);
+    // The password row stays (the app never deletes it) but its hash no longer matches anything.
+    const cred = await query<{ password_hash: string; view_ciphertext: string | null }>(
+      'SELECT password_hash, view_ciphertext FROM credentials WHERE employee_id = $1', [e.id]);
+    expect(await bcrypt.compare(PASSWORD, cred.rows[0].password_hash)).toBe(false);
+    expect(cred.rows[0].view_ciphertext).toBeNull();
     expect((await request(app).get('/api/auth/me').set('Cookie', cookieFrom(login))).status).toBe(401);
     expect((await request(app).post('/api/auth/login').set('Origin', ORIGIN).send({ email: e.email, password: PASSWORD })).status).toBe(401);
 

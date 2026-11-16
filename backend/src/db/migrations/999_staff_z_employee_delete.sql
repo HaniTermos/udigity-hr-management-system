@@ -9,6 +9,8 @@ ALTER TABLE employees ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
 -- Least privilege (init/10-app-role.sh: "a migration grants DELETE per table when needed"): DELETE only on the
 -- account's own tables. History tables and audit_events stay without DELETE.
+-- SUPERSEDED by 999_staff_zz_employee_delete_fn (the grant on employees/employee_schedules is revoked there; the
+-- production start-up guard refuses DELETE on employees). Kept unchanged because it already ran in production.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'udigity_app') THEN

@@ -442,18 +442,16 @@ export type DeleteOutcome =
   | { kind: 'last_owner' }
   | { kind: 'name_mismatch' };
 
-/** The account's own rows (not history). Order matters: 2FA factors point at enrollment tokens. */
-const OWN_ROWS_SQL = [
-  'DELETE FROM sessions WHERE employee_id = $1',
+/**
+ * Anonymized path: the sign-in material and roles of the account (tables in the app's DELETE grant list, migration
+ * 999_staff_zz). Order matters: 2FA factors point at enrollment tokens. History rows are untouched.
+ */
+const SIGN_IN_ROWS_SQL = [
   'DELETE FROM two_factor_recovery_codes WHERE employee_id = $1',
   'DELETE FROM two_factor_factors WHERE employee_id = $1',
   'DELETE FROM security_tokens WHERE employee_id = $1',
-  'DELETE FROM credentials WHERE employee_id = $1',
   'DELETE FROM employee_roles WHERE employee_id = $1',
-  'DELETE FROM employee_schedules WHERE employee_id = $1',
-  'DELETE FROM notification_deliveries WHERE recipient_id = $1',
-  'DELETE FROM reminders WHERE recipient_id = $1',
-  'DELETE FROM idempotency_records WHERE actor_id = $1',
+  // The password row is never deleted by the app (review H): it is overwritten with an unusable hash below.
 ];
 
 /**
@@ -487,20 +485,13 @@ export async function deleteEmployee(
     sourceWorkflow: 'WF-EMP-001',
   };
 
-  // 1) Try the full removal inside a savepoint; a foreign-key refusal means work history exists:
-  //    23001 restrict_violation (ON DELETE RESTRICT) or 23503 foreign_key_violation (NO ACTION).
-  await ctx.tx.query('SAVEPOINT employee_delete');
-  try {
-    for (const sql of OWN_ROWS_SQL) await ctx.tx.query(sql, [id]);
-    await ctx.tx.query('DELETE FROM employees WHERE id = $1', [id]);
-    await ctx.tx.query('RELEASE SAVEPOINT employee_delete');
+  // 1) Full removal only through the database function (migration 999_staff_zz_employee_delete_fn): the app role has
+  //    no DELETE on employees (production start-up guard). It returns false, changing nothing, when history exists.
+  const { rows: removedRows } = await ctx.tx.query<{ removed: boolean }>('SELECT udigity_remove_unused_employee($1) AS removed', [id]);
+  if (removedRows[0]?.removed) {
     await audit(ctx, { ...auditBase, eventName: 'employee.deleted', payload: { mode: 'removed' } }); // placeholder name (G2)
     await outbox.emit(ctx.tx, { name: 'account.deactivated', aggregateType: 'employee', aggregateId: id });
     return { kind: 'removed' };
-  } catch (err) {
-    await ctx.tx.query('ROLLBACK TO SAVEPOINT employee_delete');
-    const code = (err as { code?: string }).code;
-    if (code !== '23001' && code !== '23503') throw err;
   }
 
   // 2) History exists: erase the personal data, keep the row for the records that point at it.
@@ -509,7 +500,9 @@ export async function deleteEmployee(
     cause: 'account_deleted',
     sourceWorkflow: 'WF-EMP-001',
   });
-  for (const sql of OWN_ROWS_SQL.slice(1, 7)) await ctx.tx.query(sql, [id]); // 2FA, tokens, password, roles, schedule
+  for (const sql of SIGN_IN_ROWS_SQL) await ctx.tx.query(sql, [id]);
+  // Same as reactivation (D20): the stored password becomes a hash of a random value nobody knows; viewable copy gone.
+  await invalidateCredentialsForReactivation(ctx.tx, id);
   await ctx.tx.query(
     `UPDATE employees SET full_name = 'Deleted employee', email = $2, phone = NULL, department = NULL, job_title = NULL,
        is_active = false, deleted_at = CURRENT_TIMESTAMP, version = version + 1, updated_at = CURRENT_TIMESTAMP
