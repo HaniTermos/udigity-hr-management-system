@@ -5,7 +5,10 @@
 FROM postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
 # Review 2026-11-05 (Trivy): the base image's gosu is built with an old Go (1 CRITICAL, 25 HIGH stdlib CVEs). This
 # image never uses it (USER postgres, own entrypoint), so it is removed.
-RUN apk add --no-cache age bash tzdata \
+# 2026-11-16 (Trivy): the pinned base carries krb5 / libxslt with fixed releases available; `apk upgrade` applies the
+# Alpine security updates of the same release (PostgreSQL major unchanged, so pg_dump still matches the db service).
+RUN apk upgrade --no-cache \
+ && apk add --no-cache age bash tzdata \
  && install -d -o postgres -g postgres -m 700 /backups /wal \
  && rm -f /usr/local/bin/gosu
 COPY devops/backup/backupd.sh devops/backup/pg-backup.sh /opt/backup/
