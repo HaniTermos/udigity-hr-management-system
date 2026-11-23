@@ -5,6 +5,7 @@ import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import useSWR from 'swr';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { Icon } from '@/components/ui/Icon';
 import { Select, SearchInput } from '@/components/ui/Input';
 import { SkeletonTableRow, StateView } from '@/components/ui/State';
@@ -93,10 +94,18 @@ function EmployeesView() {
             ]}
             wrapperClassName="sm:w-44"
           />
-          <span className="sm:ml-auto text-[13px] text-text-muted" aria-live="polite">
-            {data ? `${data.total} ${data.total === 1 ? 'result' : 'results'}` : ''}
-          </span>
         </div>
+        <ListSummary
+          total={data?.total}
+          loading={isLoading}
+          noun={['employee', 'employees']}
+          activeFilters={countActiveFilters({ q, role, status })}
+          onClear={() => {
+            setSearch('');
+            setRole('');
+            setStatus('');
+          }}
+        />
 
         {isLoading ? (
           <div className="rounded-xl border border-border-default bg-surface-default" aria-busy="true">
