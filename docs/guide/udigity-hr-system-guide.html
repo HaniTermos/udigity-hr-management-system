@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Udigity HR System — How it works</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  :root { --ink:#1d2433; --muted:#5b6578; --line:#c9d0dc; --soft:#f3f5f9; --brand:#0f6b6b; --warn:#9a5b00; --warnbg:#fff6e5; --planbg:#eef4ff; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: var(--ink); margin: 0; background: #fff; }
+  h1 { font-size: 20pt; color: var(--brand); margin: 0 0 8pt; border-bottom: 2px solid var(--brand); padding-bottom: 4pt; }
+  h2 { font-size: 14pt; color: var(--brand); margin: 16pt 0 6pt; }
+  h3 { font-size: 12pt; margin: 12pt 0 4pt; }
+  p { margin: 4pt 0 6pt; }
+  ul, ol { margin: 4pt 0 8pt 18pt; padding: 0; }
+  li { margin: 2pt 0; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.5pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 4pt 6pt; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 600; }
+  code { font-family: Consolas, monospace; font-size: 9pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  .chapter { page-break-before: always; }
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover h1 { font-size: 30pt; border: none; }
+  .cover .sub { font-size: 14pt; color: var(--muted); margin-bottom: 30pt; }
+  .cover dl { display: grid; grid-template-columns: 40mm 1fr; gap: 4pt 10pt; font-size: 11pt; }
+  .cover dt { color: var(--muted); }
+  .note { border-left: 4px solid var(--brand); background: var(--soft); padding: 6pt 10pt; margin: 8pt 0; }
+  .warn { border-left: 4px solid var(--warn); background: var(--warnbg); padding: 6pt 10pt; margin: 8pt 0; }
+  .plan { border-left: 4px solid #3b6fd8; background: var(--planbg); padding: 6pt 10pt; margin: 8pt 0; }
+  .toc ol { list-style: none; margin-left: 0; }
+  .toc li { margin: 3pt 0; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  .matrix td, .matrix th { text-align: center; }
+  .matrix td:first-child, .matrix th:first-child { text-align: left; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 8pt 0 12pt; }
+  .step { border: 1px solid var(--brand); border-radius: 6px; padding: 5pt 7pt; font-size: 9pt; width: 33mm; background: #fff; }
+  .step b { display: block; color: var(--brand); font-size: 9.5pt; }
+  .arrow { align-self: center; padding: 0 3pt; color: var(--brand); font-weight: 700; }
+  .branch { border-color: var(--warn); }
+  .branch b { color: var(--warn); }
+  .small { font-size: 9pt; color: var(--muted); }
+  .avoid { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<section class="cover">
+  <h1>Udigity HR System — How it works</h1>
+  <div class="sub">A complete guide for the Owner: who sees what, who can do what, and every rule the system applies</div>
+  <dl>
+    <dt>Date</dt><dd>24 November 2026</dd>
+    <dt>System version</dt><dd>main @ 5854c4f (live on https://hrsystem.udigity.com)</dd>
+    <dt>Audience</dt><dd>Company Owner and managers (non-technical)</dd>
+    <dt>Scope</dt><dd>Everything that is live today, plus a clearly marked “planned” chapter (12)</dd>
+  </dl>
+  <p class="small" style="margin-top:30pt">Numbers marked “setting” can be changed by the Owner (Settings) or by the server configuration; the value shown is the current default.</p>
+</section>
+
+<!-- ============================== TOC ============================== -->
+<section class="chapter toc">
+  <h1>Contents</h1>
+  <ol>
+    <li><a href="#c1">1. Overview</a></li>
+    <li><a href="#c2">2. Roles — who sees what and who can do what</a></li>
+    <li><a href="#c3">3. Visibility rules (the 15-day window and its exceptions)</a></li>
+    <li><a href="#c4">4. Attendance: check-in, check-out and every timing rule</a></li>
+    <li><a href="#c5">5. Calling: assignments, reservations, outcomes, follow-ups</a></li>
+    <li><a href="#c6">6. Deals, meetings, projects and tasks</a></li>
+    <li><a href="#c7">7. Data corrections</a></li>
+    <li><a href="#c8">8. Targets, work items, dashboards, reports, audit, retention</a></li>
+    <li><a href="#c9">9. Security: sign-in, 2FA, sessions, passwords, accounts</a></li>
+    <li><a href="#c10">10. Notifications (email and in-app)</a></li>
+    <li><a href="#c11">11. Known differences between the written policy and the system</a></li>
+    <li><a href="#c12">12. Coming next (planned — not yet live)</a></li>
+    <li><a href="#ca">Appendix A. Every page and who can open it</a></li>
+    <li><a href="#cb">Appendix B. Glossary</a></li>
+  </ol>
+</section>
+
+<!-- ============================== 1 ============================== -->
+<section class="chapter" id="c1">
+  <h1>1. Overview</h1>
+  <h2>1.1 What the system does</h2>
+  <p>The Udigity HR system runs the company’s daily work in one place:</p>
+  <ul>
+    <li><b>People</b> — employees, roles, attendance (check-in / check-out, breaks, days off), targets and work lists.</li>
+    <li><b>Businesses</b> — the directory of prospect businesses (phones, social links, category), duplicate protection, data-correction requests.</li>
+    <li><b>Calling</b> — the Owner assigns businesses to Call Center agents, who call them, record outcomes and schedule follow-ups.</li>
+    <li><b>Delivery</b> — an accepted call becomes a deal; deals move through meetings and signature/payment to closure; a closed deal becomes a project with tasks for Developers.</li>
+    <li><b>Oversight</b> — Owner dashboard, reports and exports, an unchangeable audit log, notifications and a delivery monitor.</li>
+  </ul>
+  <h2>1.2 Signing in</h2>
+  <ul>
+    <li>Everyone signs in at <b>hrsystem.udigity.com</b> with their work email and password.</li>
+    <li>New employees never receive a password: they get an <b>invitation email</b> with a link (valid <b>72 h</b>) to choose their own. Emails come from <b>noreply@team.udigity.com</b>.</li>
+    <li>The <b>Owner must use two-factor sign-in</b> (an authenticator app code). Other staff sign in with password only, unless they have enrolled a factor.</li>
+    <li>The menu on the left only shows what the signed-in person is allowed to use. Even if someone types a page address directly, the server checks the permission again.</li>
+  </ul>
+  <h2>1.3 Roles</h2>
+  <table>
+    <tr><th>Role</th><th>In one sentence</th></tr>
+    <tr><td><b>Owner (admin)</b></td><td>Sees everything and manages the company: people, settings, assignments, approvals, reports, audit.</td></tr>
+    <tr><td><b>Data Entry</b></td><td>Adds and edits businesses in the directory and handles data-correction requests.</td></tr>
+    <tr><td><b>Call Center</b></td><td>Calls the businesses assigned to them, records outcomes, manages their follow-ups.</td></tr>
+    <tr><td><b>Developer</b></td><td>Works on deals assigned to them and on the projects and tasks that follow.</td></tr>
+    <tr><td><b>Custom roles</b></td><td>Roles the Owner builds (e.g. “Marketer”) that hold exactly the permissions the Owner ticks — nothing by default.</td></tr>
+  </table>
+  <h2>1.4 Several roles per employee</h2>
+  <ul>
+    <li>An employee has one <b>main role</b> and optional <b>extra roles</b> (“Also works as” in the employee form). Example: Call Center + Data Entry.</li>
+    <li>They get the <b>union</b> of everything their roles allow: if any of their roles allows an action, they can do it; if any role lets them see a record, they see it (the broadest view wins).</li>
+    <li>The <b>Owner role is never combined</b> with another role. Making someone Owner removes their extra roles.</li>
+    <li>Any change to someone’s roles is recorded in the audit log and signs that person out of every device.</li>
+  </ul>
+</section>
+
+<!-- ============================== 2 ============================== -->
+<section class="chapter" id="c2">
+  <h1>2. Roles — who sees what and who can do what</h1>
+  <p>Legend for the table: <b>Full</b> = all records; <b>Own</b> = only their own; <b>Assigned</b> = only records assigned to them; <b>Window</b> = all records but only for 15 days (chapter 3); <b>Context</b> = partial view through an exception (chapter 3); <b>No</b> = not available.</p>
+  <table class="matrix avoid">
+    <tr><th>Area / action</th><th>Owner</th><th>Data Entry</th><th>Call Center</th><th>Developer</th></tr>
+    <tr><td>Dashboard (company KPIs)</td><td>Full</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>My Day / My Attendance / Notifications / Profile</td><td>Own</td><td>Own</td><td>Own</td><td>Own</td></tr>
+    <tr><td>Attendance of others (monitor, corrections review)</td><td>Full</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Employees directory, add / edit / deactivate / delete</td><td>Full</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>View or set staff passwords</td><td>Full (non-Owners)</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Business directory — read</td><td>Full (incl. archived)</td><td>Window (15 days from creation)</td><td>Assigned (15 days from assignment)</td><td>Context only (closed-deal list)</td></tr>
+    <tr><td>Add business</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+    <tr><td>Edit business</td><td>Yes</td><td>Yes (what it can see)</td><td>No</td><td>No</td></tr>
+    <tr><td>Archive / restore business</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Categories: create / rename / deactivate</td><td>Yes</td><td>No (pick only)</td><td>No</td><td>No</td></tr>
+    <tr><td>Submit a data-correction request</td><td>Yes</td><td>No (edits directly)</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Review data corrections</td><td>Yes</td><td>Yes (shared queue)</td><td>No</td><td>No</td></tr>
+    <tr><td>Calling queue</td><td>Full (all agents)</td><td>No</td><td>Assigned</td><td>No</td></tr>
+    <tr><td>Assign / reassign / auto-fill calling</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Log calls, outcomes, follow-ups</td><td>Yes</td><td>No</td><td>Assigned</td><td>No</td></tr>
+    <tr><td>Do-not-call list</td><td>Full; can reopen</td><td>No</td><td>Assigned; cannot reopen</td><td>No</td></tr>
+    <tr><td>Opportunities & handoffs page</td><td>Full</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Deals</td><td>Full</td><td>No</td><td>No (can assign a Developer on acceptance)</td><td>Assigned + closed deals (context)</td></tr>
+    <tr><td>Meetings</td><td>Full</td><td>No</td><td>Through the business they can see</td><td>Through their deals</td></tr>
+    <tr><td>Projects & tasks</td><td>Full</td><td>No</td><td>No</td><td>Assigned projects</td></tr>
+    <tr><td>Targets & work items</td><td>Full (sets them)</td><td>Own</td><td>Own</td><td>Own</td></tr>
+    <tr><td>Reports & exports</td><td>Yes (with fresh 2FA)</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td>Audit log, delivery monitor, settings, roles</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+  </table>
+
+  <h2>2.1 Owner</h2>
+  <ul>
+    <li><b>Menu:</b> Dashboard, My Day, My Attendance, Notifications, Attendance monitor & corrections, Employees, Targets & Work Lists, Calling Assignments, Reports & Exports, Delivery Monitor, Audit, Roles & Permissions, Settings, Businesses, Add Business, Correction Requests, Categories, Calling Queue (all agents), Calendar (all follow-ups), Opportunities, Do-not-call, Deals, Meetings, Projects.</li>
+    <li><b>Sees:</b> everything, including archived businesses and records that are “hidden from others”. Opening a hidden business is itself recorded in the audit log (setting, on).</li>
+    <li><b>Can:</b> create, edit, deactivate, reactivate and delete employees (never themselves, never the last active Owner); give several roles; view or set staff passwords; manage categories (never delete); archive and restore businesses (even with an open deal or reservation); assign, reassign, unassign and auto-fill calling queues; override reservations; reopen rejected businesses and re-queue accepted ones; verify, reject or finalize deal closures and reopen “not proceeding” deals; assign Developers, cancel or reopen projects; set targets and work items; change settings; read the audit log; export reports; review attendance corrections, adjust sessions, create retroactive sessions, grant remote work and manage days off.</li>
+    <li><b>Every Owner action needs completed two-factor sign-in.</b> Rules on the record still apply to the Owner too (for example, a do-not-call business cannot be called until reopened).</li>
+    <li><b>Owner’s own attendance:</b> the Owner corrects their own records directly with a mandatory reason (recorded as “self-adjusted”); they cannot send themselves a correction request or grant themselves a remote exception.</li>
+  </ul>
+
+  <h2>2.2 Data Entry</h2>
+  <ul>
+    <li><b>Menu:</b> My Day, My Attendance, Notifications, Businesses, Add Business, Correction Requests, Categories (pick only), Profile.</li>
+    <li><b>Sees:</b> any business for <b>15 days from when the business was created</b> (scope “DE-1”, the default). Edits do not restart the clock. After day 15 it can still reach a business that has an <b>open correction request</b> through the correction queue (context only). Alternative setting “DE-2”: only businesses they created, plus those with an open correction.</li>
+    <li><b>Can:</b> create businesses (the duplicate check is mandatory); edit any business it can see, with a version check (cannot change commercial or calling status); work the correction queue (start review, apply, reject with a reason, close with no change); ask the Owner to review a blocking duplicate.</li>
+    <li><b>Cannot:</b> submit correction requests (it edits directly), archive or delete businesses, see calling, deals, meetings, projects, other employees, reports or the audit log.</li>
+  </ul>
+
+  <h2>2.3 Call Center</h2>
+  <ul>
+    <li><b>Menu:</b> My Day, My Attendance, Notifications, Businesses (assigned only), Correction Requests (own), Calling Queue (own), Calendar (own follow-ups), Do-not-call (assigned only), Meetings (through the business), Profile. There is no Deals page and no Opportunities page for this role.</li>
+    <li><b>Sees:</b> only businesses <b>currently assigned</b> to them, for <b>15 days from the start of the current assignment</b>. A reassignment ends the old agent’s access immediately and starts a new 15 days for the new agent. Exceptions: an open callback they are responsible for keeps the business visible until <b>callback time + 48 h</b> (R5); their own open correction request keeps it readable (R6).</li>
+    <li><b>Can:</b> start a contact (reservation), log attempts and set outcomes (needs both the assignment and the reservation; checked on every action); create, reschedule, complete and cancel follow-ups; log an inbound “do not call”; pick a Developer when a call is accepted; schedule and update meetings for businesses they can see; submit and withdraw correction requests.</li>
+    <li><b>Cannot:</b> change an Accepted outcome, reopen a do-not-call business, assign businesses, read deals (the agent who accepted the call loses opportunity access).</li>
+  </ul>
+
+  <h2>2.4 Developer</h2>
+  <ul>
+    <li><b>Menu:</b> My Day, My Attendance, Notifications, Deals, Meetings, Projects, Businesses (closed-deal list only), Correction Requests (own), Profile.</li>
+    <li><b>Sees:</b> no general directory and no 15-day window. Everything comes through work: deals where they are the assigned Developer (R1); closed deals while the project is active or for 15 days after completion — for every Developer (R2); their assigned active projects (R3) and completed projects for 15 days (R4); their own open correction (R6). The business page shows only the relevant phones and notes.</li>
+    <li><b>Can:</b> on their assigned deal: move the stage forward, record signature and payment, request closure verification, mark “not proceeding” (reason required), schedule meetings; create, update and complete tasks in their assigned projects; change the status of assigned projects (not cancel); submit correction requests.</li>
+    <li><b>Cannot:</b> finalize or verify a closure, assign Developers to projects, see other Developers’ open deals, change financial verification.</li>
+  </ul>
+
+  <h2>2.5 Custom roles</h2>
+  <ul>
+    <li>Created by the Owner in <b>Roles & Permissions</b>. A custom role is allowed <b>nothing</b> until the Owner ticks permissions.</li>
+    <li>Never grantable: deleting businesses, anything in the audit log, creating or re-roling accounts, settings, exports, archiving, managing roles. A short list of Owner tools <i>can</i> be granted (employee list and details, attendance review/adjust/retroactive/remote-exception/failed-checkout/overview); using them needs the holder’s own verified two-factor sign-in.</li>
+    <li>Each granted permission has a <b>data scope</b>: <i>global</i> (any business), <i>assigned only</i> (where they are the assignee or the assigned Developer), <i>self/department</i> (businesses they created). The 15-day window applies; the exceptions R1–R6 do not.</li>
+    <li>Changing a custom role’s permissions signs out everyone who holds it.</li>
+  </ul>
+</section>
+
+<!-- ============================== 3 ============================== -->
+<section class="chapter" id="c3">
+  <h1>3. Visibility rules</h1>
+  <h2>3.1 The 15-day window</h2>
+  <ul>
+    <li>Non-Owner roles see a business for <b>15 × 24 hours</b> of elapsed time (not calendar days).</li>
+    <li>Data Entry: counted from the business’s <b>creation</b>. Call Center: counted from the start of the <b>current assignment</b>.</li>
+    <li>Calls, notes and edits <b>never</b> restart the clock. The Owner is never limited.</li>
+    <li><i>Example:</i> a business created on 1 March 10:00 is visible to Data Entry until 16 March 10:00.</li>
+  </ul>
+  <h2>3.2 The six exceptions (R1–R6)</h2>
+  <p>After the window, someone can still see a record if their work needs it. These views are <b>context only</b>: the record opens from that work, but never appears in general search.</p>
+  <table>
+    <tr><th>Row</th><th>Who</th><th>Keeps access while…</th><th>Example</th></tr>
+    <tr><td>R1</td><td>Assigned Developer</td><td>the deal is an accepted/open opportunity assigned to them</td><td>Sami is the Developer on a new deal → sees that business.</td></tr>
+    <tr><td>R2</td><td>Every Developer</td><td>the deal is closed and its project is active, or completed less than 15 days ago (if no project yet: only the deal’s assigned Developer). A cancelled project ends access at once.</td><td>All Developers see closed deals with live projects in the closed-deal list.</td></tr>
+    <tr><td>R3</td><td>Assigned Developers</td><td>the project is active</td><td>Lina is assigned to Project P-12.</td></tr>
+    <tr><td>R4</td><td>Assigned Developers</td><td>the project was completed less than <b>15 days</b> ago (setting)</td><td>Access ends 15 days after “Completed”.</td></tr>
+    <tr><td>R5</td><td>Current Call Center assignee</td><td>they own an open callback: until <b>callback time + 48 h</b> (setting)</td><td>Callback on 20 May 14:00 → visible until 22 May 14:00.</td></tr>
+    <tr><td>R6</td><td>Requester of a correction; Data Entry for all open ones</td><td>the correction request is open</td><td>Maya’s open request keeps the business readable for her.</td></tr>
+  </table>
+  <p>Former assignees keep nothing from past work.</p>
+  <h2>3.3 Archived records</h2>
+  <ul>
+    <li>An archived business — and its deals, meetings, projects and follow-ups — disappears for every non-Owner role and leaves calling.</li>
+    <li>Its phones and names still block duplicates. A phone removed by an edit is kept as history and also still blocks duplicates.</li>
+    <li>The Owner can restore it (choosing an active category if the old one was deactivated). Businesses are never hard-deleted.</li>
+  </ul>
+  <h2>3.4 What a user sees when access is denied</h2>
+  <ul>
+    <li><b>“Record hidden by policy”</b> — the record exists but is past the window for this user.</li>
+    <li><b>“Permission denied”</b> — this role may never do this.</li>
+    <li>Neither message shows any field of the record.</li>
+    <li>On the Owner’s lists, a business past the window for everyone else carries a <b>“hidden from others”</b> flag.</li>
+  </ul>
+  <h2>3.5 Duplicate protection</h2>
+  <ul>
+    <li>Matching always runs against the whole database, archived records included.</li>
+    <li>Blocks: the same phone number (international format, e.g. +961…) across branches; the same normalized name + branch. Warns only: name similarity of 0.6 or more (setting). There is <b>no default country code</b> — every number must be entered with its code.</li>
+    <li>If the match is a business the user cannot see, they only learn: “This business already exists”, which field matched, the business name and category, and the creation date — never phones, links, notes, assignee or id. They can press <b>“Request Owner review”</b> (recorded and sent to the Owner in-app).</li>
+  </ul>
+</section>
+
+<!-- ============================== 4 ============================== -->
+<section class="chapter" id="c4">
+  <h1>4. Attendance</h1>
+  <div class="warn"><b>Nothing is enforced until the Owner saves a complete attendance settings version</b> (timezone, working days, start time, office IP/hostname list, and an explicit confirmation of the holiday list — which may be empty). Until then check-in and check-out answer “policy not configured”, lateness shows as “unclassified” and no alerts run.</div>
+  <h2>4.1 Schedule</h2>
+  <ul>
+    <li>Workday: <b>9 hours</b> (540 minutes). Shift end = start + 9 h.</li>
+    <li>Company default: <b>Monday–Friday, 09:00</b>, timezone <b>Asia/Beirut</b>.</li>
+    <li>The Owner can give one employee a different start time and working days (e.g. 08:00). Grace, holidays, timezone and the 9-hour length stay company-wide.</li>
+  </ul>
+  <h2>4.2 Office check</h2>
+  <ul>
+    <li>Checking in and out requires being on the <b>office network</b>: the Owner lists up to <b>50</b> office IP addresses/ranges and/or up to <b>5</b> dynamic-DNS hostnames (the office has no fixed IP).</li>
+    <li>Hostnames are re-checked every <b>5 min</b>; if a refresh fails the last good address is kept for up to <b>60 min</b>, after which the check fails closed. There is never “allow all” and never GPS location.</li>
+    <li>Signing in and normal use of the app are <b>not</b> limited to the office. The check applies to everyone, the Owner included.</li>
+  </ul>
+  <h2>4.3 Lateness</h2>
+  <ul>
+    <li>Late means <b>strictly after start + grace</b>. Grace: <b>10 min</b> (setting, 0–240). Example with 09:00 start: 09:10:00 is on time, 09:10:01 is late.</li>
+    <li>Weekends and holidays are “non-working”, never late. After a correction, punctuality is recalculated and shown as “adjusted”.</li>
+  </ul>
+  <h2>4.4 Check-in</h2>
+  <div class="flow avoid">
+    <div class="step"><b>1. Press Check in</b>Server time is used, not the phone/PC clock.</div><div class="arrow">→</div>
+    <div class="step"><b>2. One open session?</b>Only one at a time. An open session from an earlier day blocks a new one.</div><div class="arrow">→</div>
+    <div class="step"><b>3. Office check</b>On the office network → checked in.</div><div class="arrow">→</div>
+    <div class="step branch"><b>Not in office</b>Remote exception for today → checked in as “remote”. Otherwise refused and recorded.</div>
+  </div>
+  <h2>4.5 Check-out</h2>
+  <div class="flow avoid">
+    <div class="step"><b>1. Work summary</b>“Work completed” required, at least <b>10 visible characters</b>. Tasks/blockers/notes optional. Saved first.</div><div class="arrow">→</div>
+    <div class="step"><b>2. Office check</b>Passes → session closed. Any running break is ended.</div><div class="arrow">→</div>
+    <div class="step branch"><b>Office check fails</b>(no remote exception) → closed <b>provisionally</b> at that time and sent to Owner review.</div><div class="arrow">→</div>
+    <div class="step branch"><b>Old session</b>From an earlier day or flagged missing → cannot check out; send a correction request.</div>
+  </div>
+  <h2>4.6 Missing check-in and missing check-out</h2>
+  <table>
+    <tr><th>Situation</th><th>When</th><th>Who is told</th></tr>
+    <tr><td>Missing check-in</td><td>start + grace + <b>30 min</b>, working days only (not holidays or days off)</td><td>Owner and the employee (in-app)</td></tr>
+    <tr><td>Check-out reminder</td><td>shift end + <b>1 h</b></td><td>Employee (in-app)</td></tr>
+    <tr><td>Missing check-out flag</td><td>shift end + <b>6 h</b> (setting, 0–72). Never auto-closed with a guessed time.</td><td>Owner: review list + next morning digest</td></tr>
+  </table>
+  <p>The automatic attendance job runs every <b>5 minutes</b> and never closes a session by itself.</p>
+  <h2>4.7 Corrections</h2>
+  <ul>
+    <li>An employee requests a correction with proposed times and a reason (1–1000 characters); also possible for a day with no session. One open request per session. The Owner is notified at once. The employee can withdraw while it is “submitted”.</li>
+    <li>The Owner approves, or rejects with a reason (for a provisional checkout the Owner sets the effective time or marks it “unknown”).</li>
+    <li><b>Original times are always kept</b>; the corrected value is stored separately and marked “adjusted”. Overlapping or future times are refused.</li>
+    <li>The Owner can also directly adjust a session, resolve a provisional checkout, create a retroactive session, or complete a missing work summary (never replacing one the employee wrote) — always with a reason.</li>
+  </ul>
+  <h2>4.8 Remote work, days off, holidays, breaks</h2>
+  <ul>
+    <li><b>Remote exceptions:</b> granted by the Owner for one employee and a date or range, with a reason (never for themselves). Self-requests exist but are <b>off</b> by default (setting).</li>
+    <li><b>Holidays:</b> entered by the Owner in Settings (up to 400 dates). <b>Days off:</b> per employee, created or cancelled with a reason; overlaps refused. Both silence missing-check-in alerts and digests.</li>
+    <li><b>Breaks (on):</b> only while checked in; one at a time; up to <b>3</b> per session (setting 1–20) and <b>60 min</b> total (setting 0–480). When the allowance is used no new break can start; a running break may overrun (recorded as excessive). Breaks do not shorten the 9-hour day.</li>
+    <li><b>Who sees attendance:</b> the Owner sees everyone; each employee sees only their own.</li>
+  </ul>
+</section>
+
+<!-- ============================== 5 ============================== -->
+<section class="chapter" id="c5">
+  <h1>5. Calling</h1>
+  <h2>5.1 Assignment and auto-fill</h2>
+  <ul>
+    <li>Only the Owner assigns, reassigns or unassigns businesses, and only to active Call Center agents.</li>
+    <li>Not eligible for calling: archived, no phone, do-not-call, or with an open deal.</li>
+    <li>A business someone is currently working (reservation) is never moved; the Owner must override first. On reassignment the Owner chooses per open follow-up: transfer (default), cancel with a reason, or keep.</li>
+    <li><b>Auto-fill queues</b> (started by the Owner): takes eligible unassigned businesses, oldest first, and spreads them round-robin over active agents up to <b>40</b> per agent (setting; a cap, not a quota). It never runs on its own.</li>
+    <li>Assignments are recorded; the new agent (and the previous one — setting, on) get an in-app notice. A business assigned but hidden for its agent shows to the Owner as “assigned but inaccessible”.</li>
+  </ul>
+  <h2>5.2 Reservation (“Start contact”)</h2>
+  <table class="avoid">
+    <tr><th>Rule</th><th>Default</th></tr>
+    <tr><td>Lease (renewed automatically while working)</td><td>5 min, heartbeat every 60 s</td></tr>
+    <tr><td>Released after no input</td><td>15 min</td></tr>
+    <tr><td>“Expiring” warning</td><td>at 13 min</td></tr>
+    <tr><td>Maximum, then “Keep working”</td><td>60 min; at most 2 extensions</td></tr>
+    <tr><td>Absolute ceiling</td><td>3 h</td></tr>
+    <tr><td>Owner override</td><td>reason required; the holder is told (setting, on)</td></tr>
+  </table>
+  <p>One holder per business; others see who holds it. Switching browser tab does not release it. Expired reservations are swept every 60 s.</p>
+  <h2>5.3 Call outcomes</h2>
+  <table>
+    <tr><th>Outcome</th><th>Required</th><th>What happens</th></tr>
+    <tr><td>On hold</td><td>nothing (follow-up optional)</td><td>Stays in the queue.</td></tr>
+    <tr><td>Needs another call</td><td>a follow-up <i>or</i> the “callback to be scheduled” marker</td><td>Stays in the queue with that callback.</td></tr>
+    <tr><td>Rejected (do not call)</td><td>a reason (3–1000 chars)</td><td>Open follow-up cancelled; business leaves calling and goes to the Do-not-call list.</td></tr>
+    <tr><td>Accepted</td><td>client needs, at least 10 chars (setting); optional service interest and Developer</td><td>A deal (“accepted opportunity”) is created in the same save. Agents can never change Accepted afterwards.</td></tr>
+  </table>
+  <p>Call time is the server’s time and cannot be edited. “Save, keep reservation” works for every outcome except Rejected. If the reservation was lost before saving, the call and notes are kept but the outcome is <b>not</b> applied.</p>
+  <h2>5.4 Follow-ups and the queue</h2>
+  <ul>
+    <li>At most <b>one open follow-up per business</b>; scheduling another reschedules it. Never in the past; at most <b>90 days</b> ahead. Overdue <b>1 h</b> after its time (setting).</li>
+    <li>Queue order: overdue → callback due today → callback to schedule → newly assigned → on hold → upcoming → requires contact.</li>
+  </ul>
+  <h2>5.5 Do-not-call, reopen, re-queue</h2>
+  <ul>
+    <li>A “do not call” received outside a call can be logged by the assignee or Owner with a reason (no reservation needed).</li>
+    <li><b>Reopen</b> (Owner, reason 3–1000 chars): Rejected → back to pending; history kept; not reassigned automatically.</li>
+    <li><b>Re-queue</b> (Owner, reason): Accepted → back to pending, only after its deal is marked “not proceeding”.</li>
+  </ul>
+</section>
+
+<!-- ============================== 6 ============================== -->
+<section class="chapter" id="c6">
+  <h1>6. Deals, meetings, projects and tasks</h1>
+  <h2>6.1 Deal stages</h2>
+  <p>Accepted opportunity → Meeting scheduled → Proposal sent → Signed / Paid / Signed and paid → <b>Closed</b>. Side exit: <b>Not proceeding</b> (“Lost”). Stages only move forward (skipping is allowed); signature and payment can come in either order. Closed deals never reopen — a new deal is started instead.</p>
+  <table>
+    <tr><th>Action</th><th>Who</th></tr>
+    <tr><td>Assign Developer (open deals)</td><td>Owner, Call Center</td></tr>
+    <tr><td>Advance stage, contract amount, record signature (agreement reference) and payment (date, optional reference, amount + currency)</td><td>Owner, assigned Developer</td></tr>
+    <tr><td>Mark Not proceeding (reason 3–1000 chars; not from Closed)</td><td>Owner, assigned Developer</td></tr>
+    <tr><td>Remove a recorded fact before closure (reason)</td><td>Owner</td></tr>
+    <tr><td>Correct financials on a closed deal; reopen a Not-proceeding deal</td><td>Owner</td></tr>
+  </table>
+  <h2>6.2 Closure verification</h2>
+  <ol>
+    <li>Both the agreement reference and the payment date are recorded (the first payment, even a deposit, counts).</li>
+    <li>The assigned Developer requests verification → the Owner is notified.</li>
+    <li>The Owner verifies (deal becomes Closed) or rejects with a reason (Developer and requester are notified). The Owner may also finalize directly. Only the Owner closes deals.</li>
+  </ol>
+  <h2>6.3 Meetings</h2>
+  <ul>
+    <li>States: scheduled, held, missed, cancelled. Rescheduling is allowed from scheduled or missed. Held/missed only after the start time. Cancelling needs a reason and is final. No times in the past; at least one attendee.</li>
+    <li>Being an attendee does not grant access — access comes from the deal and business. Meetings are cancelled automatically when the deal becomes “not proceeding”.</li>
+  </ul>
+  <h2>6.4 Projects</h2>
+  <ul>
+    <li>Created <b>automatically</b> when a deal is verified closed (one project per deal). If creation fails it retries after 1 min, 5 min, 30 min and 2 h; then the Owner sees “Closed deal without project” and can retry.</li>
+    <li>Statuses shown: Not started, In progress, On hold, In progress · Delivered, Completed, Cancelled. Completed only after Delivered; On hold needs a note; open tasks warn but do not block. Completed and Cancelled are read-only.</li>
+    <li>Owner only: cancel (reason, final), reopen Completed (reason), assign Developers. Assigned Developers change status (not cancel) and manage tasks.</li>
+  </ul>
+  <h2>6.5 Tasks</h2>
+  <p>To do → In progress → Done (can be reopened) / Cancelled (final). A reopened task counts only once toward targets.</p>
+</section>
+
+<!-- ============================== 7 ============================== -->
+<section class="chapter" id="c7">
+  <h1>7. Data corrections</h1>
+  <ul>
+    <li><b>Who submits:</b> Owner, Call Center and Developers, for a business they can see. Data Entry edits directly instead.</li>
+    <li><b>Request:</b> an issue type (incorrect phone, outdated social link, missing website info, wrong category, wrong name, no longer operating, other), a description (required, up to 2000 chars), optional field and suggested value.</li>
+    <li><b>Who reviews:</b> Data Entry (shared queue) and the Owner.</li>
+    <li><b>Flow:</b> Submitted → In review (first reviewer to start wins) → Resolved (change applied in the same save) / Closed (no change needed, note required) / Rejected (reason required). Final states never reopen. A request in review can be released back; this happens automatically if the reviewer is deactivated.</li>
+    <li><b>Withdraw:</b> the requester can withdraw their own request (see chapter 11, item 3).</li>
+    <li><b>Notifications (in-app):</b> on submit — every Owner plus the business’s creator if still an active Data Entry user who can review it; on resolve/reject/close — the requester.</li>
+    <li>The requester always sees the status; business details are hidden if they can no longer see that business.</li>
+  </ul>
+</section>
+
+<!-- ============================== 8 ============================== -->
+<section class="chapter" id="c8">
+  <h1>8. Targets, work items, dashboards, reports, audit, retention</h1>
+  <h2>8.1 Targets</h2>
+  <ul>
+    <li>Set by the Owner; everyone else sees only their own. No targets exist until the Owner creates them.</li>
+    <li>Periods: daily (working days only), weekly (Mon–Sun), monthly, quarterly, in the company timezone.</li>
+    <li>Measured automatically from real work: businesses created (edits never count), distinct businesses contacted per day, tasks completed (once even if reopened), plus outreach calls and closed deals.</li>
+  </ul>
+  <h2>8.2 Work items</h2>
+  <p>Created by the Owner and assigned to a person. The assignee updates their own (open, in progress, completed, cancelled); nobody else can see them.</p>
+  <h2>8.3 Dashboards</h2>
+  <p>The company dashboard is Owner-only. “My Day” shows each person only their own attendance, work list and targets.</p>
+  <h2>8.4 Reports and exports</h2>
+  <p>Owner only, with a fresh two-factor code from the last 10 minutes. Formats: CSV or JSON. Reports: Timesheet & punctuality; Calling logs; Closed deals & invoicing ledger; Master business directory (active only).</p>
+  <table class="avoid">
+    <tr><th>Limit</th><th>Value</th></tr>
+    <tr><td>Rows per export</td><td>10,000 (the Owner is told when the cap is reached)</td></tr>
+    <tr><td>Exports per Owner</td><td>20 per 10 minutes; at most 5 at once</td></tr>
+    <tr><td>Safety</td><td>Each row re-checked for access; spreadsheet formulas neutralised; every export recorded in the audit log</td></tr>
+  </table>
+  <h2>8.5 Audit log</h2>
+  <p>Owner-only. Records every important action (who, what, when, before/after). Entries can never be changed or deleted — by anyone — and are kept indefinitely. The audit log itself cannot be exported.</p>
+  <h2>8.6 Data retention</h2>
+  <table class="avoid">
+    <tr><th>Data</th><th>Kept for</th></tr>
+    <tr><td>Ended sign-in sessions</td><td>90 days</td></tr>
+    <tr><td>Ended reservations</td><td>90 days</td></tr>
+    <tr><td>Notifications</td><td>180 days</td></tr>
+    <tr><td>Background jobs / used links (tokens)</td><td>30 days</td></tr>
+    <tr><td>Duplicate-submit protection keys</td><td>48 hours</td></tr>
+    <tr><td>Audit log, business history, calls, attendance</td><td>Indefinitely</td></tr>
+  </table>
+</section>
+
+<!-- ============================== 9 ============================== -->
+<section class="chapter" id="c9">
+  <h1>9. Security</h1>
+  <h2>9.1 Sign-in limits</h2>
+  <ul>
+    <li>A failed sign-in <b>never locks the account</b>.</li>
+    <li>Same email from the same address: after <b>5 failures in 15 min</b>, that pair waits until the 15 minutes pass.</li>
+    <li>From <b>10 failures</b> on one email (any address), each try is slowed (0.5 s doubling to 4 s).</li>
+    <li>One address: at most <b>100 failed sign-ins per 15 min</b>.</li>
+    <li>Wrong second-factor code 5 times, or failed re-authentication: <b>15-minute</b> lock on those steps only.</li>
+    <li>A deactivated account gets the same message as a wrong password.</li>
+  </ul>
+  <h2>9.2 Two-factor sign-in</h2>
+  <ul>
+    <li>Mandatory for the <b>Owner</b> (authenticator app + 10 single-use recovery codes). Until set up, the Owner can only open the two-factor setup page.</li>
+    <li>Custom-role holders enrol with a one-time token from the Owner, valid <b>24 h</b>. Other staff: password only unless they enrolled.</li>
+  </ul>
+  <h2>9.3 Sessions</h2>
+  <ul>
+    <li>Signed out after <b>2 h idle</b> or <b>12 h</b> in total. A sign-in waiting for the 2FA code lasts 10 min.</li>
+    <li>Users can sign out of all devices from Profile. A role change, deactivation, password change/reset, an Owner-set password or a permission change on their custom role ends all their sessions.</li>
+  </ul>
+  <h2>9.4 Passwords and links</h2>
+  <ul>
+    <li>At least <b>12 characters</b>; no forced symbols. Refused: common passwords and their variants, repeated characters, keyboard runs, passwords containing the email name.</li>
+    <li>Password reset link: single use, <b>30 min</b>; at most 3 per email per hour; the reply never reveals whether the account exists.</li>
+    <li>Invitation link: <b>72 h</b>. If an employee has never set a password, “Send reset link” sends them a fresh invitation.</li>
+  </ul>
+  <h2>9.5 Owner viewing staff passwords</h2>
+  <ul>
+    <li>Only for active non-Owner accounts. The Owner confirms with their own password and a current 2FA code; no new confirmation is asked for the next <b>10 minutes</b>.</li>
+    <li>Every view is recorded in the audit log (the password itself never is). “Create new password” makes a random password, signs the employee out and cancels old links.</li>
+    <li>Staff passwords are stored encrypted so they can be shown; Owner passwords never are. Passwords set before this feature cannot be shown until set again. Employees are told on their Profile page that the Owner can view their password.</li>
+  </ul>
+  <h2>9.6 Deactivate, reactivate, delete</h2>
+  <ul>
+    <li><b>Deactivate:</b> blocks sign-in immediately; open work stays attached and is flagged.</li>
+    <li><b>Reactivate:</b> the old password and 2FA are invalidated and a new invitation is sent; assignments are not restored.</li>
+    <li><b>Delete account</b> (Owner, retype the full name; never yourself or the last Owner): no work history → removed completely; with history → kept as “Deleted employee” with name, email, phone, password, 2FA and roles erased, and can never be reactivated. Always recorded.</li>
+  </ul>
+</section>
+
+<!-- ============================== 10 ============================== -->
+<section class="chapter" id="c10">
+  <h1>10. Notifications</h1>
+  <ul>
+    <li><b>Email</b> is used for security links only (password reset, invitation/reactivation) and for system-failure alerts to the operator. Emails are sent from <b>noreply@team.udigity.com</b> through the company mail server on the VPS. Failed emails are retried after 1 min, 10 min and 60 min, then shown as Failed on the Delivery Monitor.</li>
+    <li><b>Everything else is in-app</b> (the bell icon).</li>
+  </ul>
+  <table>
+    <tr><th>Event</th><th>Who</th><th>When</th></tr>
+    <tr><td>Follow-up digest</td><td>Responsible agent</td><td>At their shift start, working days</td></tr>
+    <tr><td>Follow-up due / overdue</td><td>Agent</td><td>15 min before / 1 h after</td></tr>
+    <tr><td>Overdue follow-ups and missing check-outs</td><td>Owner</td><td>Next morning digest</td></tr>
+    <tr><td>Meeting reminders</td><td>Assigned Developer, agent, attendees</td><td>24 h and 1 h before</td></tr>
+    <tr><td>Business assigned / reassigned</td><td>New (and previous) assignee</td><td>Immediately</td></tr>
+    <tr><td>Developer handoff; reservation overridden</td><td>Developer; holder</td><td>Immediately</td></tr>
+    <tr><td>Correction submitted / decided</td><td>Owners + responsible Data Entry / requester</td><td>Immediately</td></tr>
+    <tr><td>Attendance correction, provisional checkout</td><td>Owner</td><td>Immediately</td></tr>
+    <tr><td>Missing check-in</td><td>Owner and employee</td><td>Start + grace + 30 min</td></tr>
+    <tr><td>Missing check-out reminder</td><td>Employee</td><td>Shift end + 1 h</td></tr>
+    <tr><td>Closure requested / deal closed / closure rejected</td><td>Owners / Developer + requester</td><td>Immediately</td></tr>
+    <tr><td>Project creation failed; duplicate review request</td><td>Owners</td><td>Immediately</td></tr>
+    <tr><td>Password changed, 2FA enrolled, recovery codes used</td><td>Account holder</td><td>Immediately</td></tr>
+    <tr><td>Delivery failure</td><td>Owners (one alert per group, merged 24 h)</td><td>On failure</td></tr>
+  </table>
+  <p>Access is re-checked when a notification is sent and when it is read; notices about records a person can no longer see are suppressed. Automatic timings: reminders and emails every 30 s, digests checked every 5 min, alerts every 60 s, clean-up every 6 h.</p>
+</section>
+
+<!-- ============================== 11 ============================== -->
+<section class="chapter" id="c11">
+  <h1>11. Known differences between the written policy and the system</h1>
+  <div class="warn">These points are flagged for the Owner’s decision. The system behaves as described in the right-hand column today.</div>
+  <table>
+    <tr><th>#</th><th>Written documents say</th><th>The system does</th></tr>
+    <tr><td>1</td><td>Call Center agents have deal and opportunity access.</td><td>Follows decision D15: Call Center cannot read deals or opportunities, but can still assign a Developer and act on meetings for businesses it can see.</td></tr>
+    <tr><td>2</td><td>Project statuses use the newer approved names.</td><td>Stores the older seven statuses internally but shows the approved names on screen.</td></tr>
+    <tr><td>3</td><td>A correction can be withdrawn only before “In review”.</td><td>Also allows withdrawing while “In review”.</td></tr>
+    <tr><td>4</td><td>Policies were approved “as built” (29 Oct 2026).</td><td>Many settings are still labelled “demonstration — not approved” inside the system.</td></tr>
+    <tr><td>5</td><td>The access matrix describes an older version of the exception rows.</td><td>Applies the approved D9 rules described in chapter 3.</td></tr>
+  </table>
+</section>
+
+<!-- ============================== 12 ============================== -->
+<section class="chapter" id="c12">
+  <h1>12. Coming next</h1>
+  <div class="plan"><b>Planned — not yet in the live system.</b> In progress on the development branch <code>feat/crud-filters-report</code>. Each item goes live only after testing and a deploy.</div>
+  <ul>
+    <li><b>Result and filter counts on every list, for every user:</b> “N results”, how many filters are on, and a “Clear filters” button. Counts only include records that user is allowed to see.</li>
+    <li><b>Advanced filters</b> on every list (dates, status, people, categories and more).</li>
+    <li><b>Export to Excel/CSV</b> from any Owner list, using the current filters.</li>
+    <li><b>Import from Excel/CSV</b> with a preview and an error list before saving (employees, businesses, targets, categories, work items…).</li>
+    <li><b>Bulk actions:</b> tick many rows and edit, assign, archive or restore them together.</li>
+    <li><b>Archive and restore everywhere</b> instead of delete, so history and reports stay correct.</li>
+    <li><b>Auto-generated records:</b> recurring targets and work items created on a schedule.</li>
+  </ul>
+  <p>Today, Import does not exist anywhere, Export exists only on the Reports page, and bulk selection exists only on Calling Assignments.</p>
+</section>
+
+<!-- ============================== A ============================== -->
+<section class="chapter" id="ca">
+  <h1>Appendix A. Every page and who can open it</h1>
+  <table>
+    <tr><th>Page</th><th>Who</th><th>What it is for</th></tr>
+    <tr><td>/ (Dashboard)</td><td>Owner (others go to My Day)</td><td>Company KPIs by period</td></tr>
+    <tr><td>/my-day, check-in, check-out</td><td>Everyone</td><td>Today’s attendance, work list, targets</td></tr>
+    <tr><td>/my-attendance</td><td>Everyone</td><td>Own sessions and correction requests</td></tr>
+    <tr><td>/notifications</td><td>Everyone</td><td>In-app notices</td></tr>
+    <tr><td>/profile</td><td>Everyone</td><td>Own phone, password, sessions, theme</td></tr>
+    <tr><td>/attendance/monitor, /attendance/corrections</td><td>Owner</td><td>Everyone’s attendance, days off, remote work, review queue</td></tr>
+    <tr><td>/employees</td><td>Owner</td><td>Add, edit, roles, passwords, deactivate, delete</td></tr>
+    <tr><td>/targets</td><td>Owner</td><td>Targets and work items</td></tr>
+    <tr><td>/calling-assignments</td><td>Owner</td><td>Assign, reassign, auto-fill</td></tr>
+    <tr><td>/reports</td><td>Owner</td><td>Exports (CSV/JSON)</td></tr>
+    <tr><td>/delivery-monitor</td><td>Owner</td><td>Email/notification deliveries, “Send again”</td></tr>
+    <tr><td>/audit</td><td>Owner</td><td>Audit log</td></tr>
+    <tr><td>/settings, /settings/roles</td><td>Owner</td><td>Company and attendance settings; custom roles</td></tr>
+    <tr><td>/settings/two-factor</td><td>Anyone setting up 2FA</td><td>Two-factor setup</td></tr>
+    <tr><td>/businesses, /businesses/[id]</td><td>Owner, Data Entry, Call Center (Developer via closed-deal list)</td><td>Directory and business details</td></tr>
+    <tr><td>/businesses/new, /businesses/[id]/edit</td><td>Owner, Data Entry</td><td>Add / edit a business</td></tr>
+    <tr><td>/corrections</td><td>Owner, Data Entry (requesters see their own)</td><td>Correction queue</td></tr>
+    <tr><td>/categories</td><td>Owner (Data Entry: pick only)</td><td>Business categories</td></tr>
+    <tr><td>/search</td><td>Everyone</td><td>Search businesses they may see</td></tr>
+    <tr><td>/queue, /queue/[business]</td><td>Owner, Call Center</td><td>Calling queue and call workspace</td></tr>
+    <tr><td>/calendar</td><td>Owner, Call Center</td><td>Follow-ups</td></tr>
+    <tr><td>/opportunities</td><td>Owner</td><td>Accepted calls and Developer handoffs</td></tr>
+    <tr><td>/do-not-call</td><td>Owner, Call Center</td><td>Rejected businesses; Owner can reopen</td></tr>
+    <tr><td>/deals, /deals/[id]</td><td>Owner, Developer</td><td>Deals and their commands</td></tr>
+    <tr><td>/meetings</td><td>Owner, Developer (Call Center through businesses)</td><td>Meetings calendar</td></tr>
+    <tr><td>/projects, /projects/[id]</td><td>Owner, Developer</td><td>Projects and task boards</td></tr>
+    <tr><td>/login, /reset-password, /session-ended</td><td>Public</td><td>Sign-in and password links</td></tr>
+  </table>
+</section>
+
+<!-- ============================== B ============================== -->
+<section class="chapter" id="cb">
+  <h1>Appendix B. Glossary</h1>
+  <table>
+    <tr><th>Term</th><th>Meaning</th></tr>
+    <tr><td>Archive</td><td>Hide a record everywhere for non-Owners while keeping its history; the Owner can restore it.</td></tr>
+    <tr><td>Assignment</td><td>A business placed in one Call Center agent’s queue by the Owner.</td></tr>
+    <tr><td>Audit log</td><td>The permanent, unchangeable record of important actions.</td></tr>
+    <tr><td>Context-only access</td><td>Seeing a record only because of current work (R1–R6), not through search.</td></tr>
+    <tr><td>Deal</td><td>A sales opportunity created when a call is Accepted.</td></tr>
+    <tr><td>Do-not-call (Rejected)</td><td>A business that asked not to be called; leaves calling until the Owner reopens it.</td></tr>
+    <tr><td>Follow-up / callback</td><td>A scheduled next call for a business.</td></tr>
+    <tr><td>Grace</td><td>Minutes after the start time before a check-in counts as late (default 10).</td></tr>
+    <tr><td>Hidden by policy</td><td>A record past a user’s 15-day window.</td></tr>
+    <tr><td>Provisional checkout</td><td>A checkout from outside the office, closed at that time and waiting for Owner review.</td></tr>
+    <tr><td>Remote exception</td><td>Owner permission for an employee to check in/out away from the office on given dates.</td></tr>
+    <tr><td>Reservation</td><td>A short lock showing that one agent is working a business right now.</td></tr>
+    <tr><td>Step-up</td><td>A fresh 2FA confirmation required for sensitive Owner actions (exports, viewing passwords).</td></tr>
+    <tr><td>Two-factor (2FA)</td><td>A 6-digit code from an authenticator app in addition to the password.</td></tr>
+    <tr><td>Window</td><td>The 15 days during which a non-Owner can see a business.</td></tr>
+  </table>
+  <p class="small">End of guide. Generated from the system’s source code and decision documents at commit 5854c4f.</p>
+</section>
+
+</body>
+</html>
