@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StateView } from '@/components/ui/State';
 import { Tabs } from '@/components/ui/Tabs';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { ApiErrorView } from '@/components/states';
 import type { FollowUpDto } from '@/lib/api/calling';
 import { CallingPageHeader, LoadingBlock } from '@/components/calling/CallingPageHeader';
@@ -133,7 +134,13 @@ export default function FollowUpsPage() {
                 ))}
               </div>
             )}
-            {truncated && <p className="text-[13px] text-text-muted">Showing the first {items.length} of {main.data?.total} follow-ups. Narrow the state or week to see the rest.</p>}
+            <ListSummary
+              total={main.data?.total}
+              shown={truncated ? items.length : undefined}
+              noun={['follow-up', 'follow-ups']}
+              activeFilters={view === 'list' ? countActiveFilters({ state: stateFilter }, { state: 'scheduled' }) : 0}
+              onClear={() => setStateFilter('scheduled')}
+            />
 
             {view === 'list' ? (
               items.length === 0 && !(stateFilter === 'scheduled' && callbackBusinesses.length > 0) ? (

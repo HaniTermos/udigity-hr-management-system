@@ -8,6 +8,7 @@ import type { SearchMatchType } from '@/lib/api/businesses';
 import { SearchInput } from '@/components/ui/Input';
 import { NoticeAccess } from '@/components/ui/NoticeAccess';
 import { StateView } from '@/components/ui/State';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { ErrorState } from '@/components/businesses/AsyncState';
 import { useBusinessAccess, useBusinessSearch } from '@/components/businesses/hooks';
 import { PageHeader } from '@/components/businesses/PageHeader';
@@ -72,6 +73,16 @@ function SearchBody({ q }: { q: string }) {
             active={matchType}
             onChange={(t) => {
               setMatchType(t);
+              setPage(1);
+            }}
+          />
+          <ListSummary
+            total={data?.total}
+            loading={isLoading}
+            noun={['business', 'businesses']}
+            activeFilters={countActiveFilters({ matchType })}
+            onClear={() => {
+              setMatchType(undefined);
               setPage(1);
             }}
           />

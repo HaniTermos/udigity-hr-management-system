@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { DateInput, Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { SkeletonCard, SkeletonTableRow, StateView } from '@/components/ui/State';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { Avatar } from '@/components/ui/Avatar';
@@ -98,6 +99,17 @@ export function AttendanceMonitor() {
           </Link>
         </div>
       </div>
+
+      <ListSummary
+        total={error ? undefined : data?.rows.length}
+        loading={isLoading}
+        noun={['employee', 'employees']}
+        activeFilters={countActiveFilters({ date, employeeId })}
+        onClear={() => {
+          setDate('');
+          setEmployeeId('');
+        }}
+      />
 
       {isLoading ? (
         <div className="space-y-4" aria-busy="true">

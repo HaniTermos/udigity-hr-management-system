@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Icon } from '@/components/ui/Icon';
-import { Alert } from '@/components/ui/Alert';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { StateView } from '@/components/ui/State';
 import { ApiErrorView } from '@/components/states';
 import { CallingPageHeader, HeaderLink, LoadingBlock } from '@/components/calling/CallingPageHeader';
@@ -51,9 +51,22 @@ export default function CallingQueuePage() {
               <QueueFilterBar counts={data.counts} text={text} onText={setText} filter={filter} onFilter={setFilter} />
             </div>
 
-            {data.total > data.items.length && (
-              <Alert tone="info" title={`Showing the first ${data.items.length} of ${data.total} businesses`} body="Use the filter or the bucket tabs to narrow the list." />
-            )}
+            {(() => {
+              const active = countActiveFilters({ text: text.trim(), filter }, { filter: 'all' });
+              const matching = groups.reduce((n, g) => n + g.items.length, 0);
+              return (
+                <ListSummary
+                  total={active > 0 ? matching : data.total}
+                  shown={active > 0 ? undefined : data.items.length}
+                  noun={['business', 'businesses']}
+                  activeFilters={active}
+                  onClear={() => {
+                    setText('');
+                    setFilter('all');
+                  }}
+                />
+              );
+            })()}
 
             {data.total === 0 ? (
               <StateView type="empty" size="page" title="Nothing in your queue" body="No businesses are assigned to you. The Owner assigns businesses to your queue." />

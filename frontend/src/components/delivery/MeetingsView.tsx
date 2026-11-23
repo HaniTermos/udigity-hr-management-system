@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { Skeleton, StateView } from '@/components/ui/State';
 import { useApi } from '@/lib/hooks/useApi';
 import { cn } from '@/lib/utils';
@@ -151,6 +152,17 @@ export function MeetingsView() {
           />
         </div>
       </div>
+
+      <ListSummary
+        total={error ? undefined : meetings?.length}
+        loading={isLoading}
+        noun={['meeting this week', 'meetings this week']}
+        activeFilters={countActiveFilters({ mine, status }, { mine: true, status: 'any' })}
+        onClear={() => {
+          setMine(true);
+          setStatus('any');
+        }}
+      />
 
       {error ? (
         <LoadError error={error} onRetry={() => void retry()} backHref="/deals" backLabel="Back to Deals" what="meetings" />

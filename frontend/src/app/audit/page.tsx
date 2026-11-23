@@ -5,6 +5,7 @@ import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import useSWR from 'swr';
 import { AppShell } from '@/components/layout/AppShell';
 import { Alert } from '@/components/ui/Alert';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { Icon } from '@/components/ui/Icon';
@@ -167,6 +168,13 @@ export default function AuditLogPage() {
           <Input label="Event" value={event} onChange={(e) => filter(setEvent)(e.target.value)} placeholder="e.g. business.created" />
           <Input label="Entity reference" value={entityRef} onChange={(e) => filter(setEntityRef)(e.target.value)} placeholder="Business, employee or record" />
         </div>
+        <ListSummary
+          total={data?.total}
+          loading={isLoading}
+          noun={['event', 'events']}
+          activeFilters={countActiveFilters({ from, to, actorId, entityType, event: event.trim(), entityRef: entityRef.trim() })}
+          onClear={reset}
+        />
 
         <Alert
           tone="info"

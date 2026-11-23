@@ -5,6 +5,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Alert } from '@/components/ui/Alert';
 import { Tabs } from '@/components/ui/Tabs';
 import { StateView } from '@/components/ui/State';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { ApiErrorView } from '@/components/states';
 import { CallingPageHeader, HeaderLink, LoadingBlock } from '@/components/calling/CallingPageHeader';
 import { HandoffPanel, OpportunitiesTable } from '@/components/calling/Opportunities';
@@ -74,6 +75,13 @@ function OpportunitiesView() {
                 ]}
               />
             </div>
+            <ListSummary
+              total={data.total}
+              shown={data.total > data.items.length ? data.items.length : undefined}
+              noun={['opportunity', 'opportunities']}
+              activeFilters={countActiveFilters({ filter }, { filter: 'all' })}
+              onClear={() => setFilter('all')}
+            />
             {!data.dealInfoAvailable && (
               <Alert tone="info" title="Deal details are unavailable right now" body="Stage, developer and first meeting come from the delivery service. The call notes below are complete." />
             )}

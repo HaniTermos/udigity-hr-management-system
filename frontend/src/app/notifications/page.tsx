@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs } from '@/components/ui/Tabs';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { Icon } from '@/components/ui/Icon';
 import { notificationIcon, relativeTime, safeLink } from '@/components/notifications/format';
 import {
@@ -143,6 +144,16 @@ export default function NotificationsPage() {
             ]}
           />
         </div>
+        <ListSummary
+          total={data?.total}
+          loading={isLoading}
+          noun={['notification', 'notifications']}
+          activeFilters={countActiveFilters({ tab: activeTab }, { tab: 'all' })}
+          onClear={() => {
+            setActiveTab('all');
+            setPage(1);
+          }}
+        />
 
         {actionError && (
           <p role="alert" className="text-sm text-status-danger-fg">

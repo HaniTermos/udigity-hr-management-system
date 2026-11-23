@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs } from '@/components/ui/Tabs';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { Icon } from '@/components/ui/Icon';
 import {
   listDeliveryMonitor,
@@ -204,6 +205,17 @@ export default function DeliveryMonitorPage() {
             ]}
           />
         </div>
+        <ListSummary
+          total={data?.total}
+          loading={isLoading}
+          noun={['item', 'items']}
+          activeFilters={countActiveFilters({ kind: kindFilter, state: stateFilter }, { kind: 'all', state: 'all' })}
+          onClear={() => {
+            setKindFilter('all');
+            setStateFilter('all');
+            setPage(1);
+          }}
+        />
 
         {/* Monitor Table */}
         <Card className="overflow-hidden border-border-default bg-surface-default shadow-xs">

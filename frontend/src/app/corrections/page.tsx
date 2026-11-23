@@ -8,6 +8,7 @@ import { NoticeAccess } from '@/components/ui/NoticeAccess';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { SearchInput, Select } from '@/components/ui/Input';
 import { Tabs } from '@/components/ui/Tabs';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { ErrorState } from '@/components/businesses/AsyncState';
 import { CorrectionsTable } from '@/components/businesses/CorrectionsTable';
 import { useBusinessAccess, useCorrections } from '@/components/businesses/hooks';
@@ -104,6 +105,20 @@ function CorrectionsContent() {
           ]}
         />
       </div>
+
+      <ListSummary
+        total={data?.total}
+        loading={isLoading}
+        noun={['request', 'requests']}
+        activeFilters={countActiveFilters({ q: q.trim(), status: tab === 'open' ? status : '', requestedBy, age })}
+        onClear={() => {
+          setQ('');
+          setStatus('');
+          setRequestedBy('');
+          setAge('');
+          setPage(1);
+        }}
+      />
 
       <CorrectionsTable
         rows={data?.items ?? []}

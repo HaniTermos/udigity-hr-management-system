@@ -11,6 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { SearchInput } from '@/components/ui/Input';
 import { StateView } from '@/components/ui/State';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { ApiErrorView } from '@/components/states';
 import { useCapability } from '@/lib/hooks/useCapability';
@@ -71,6 +72,13 @@ export default function DoNotCallPage() {
               <SearchInput label="Search by business name" placeholder="Search by business name" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="sm:w-[260px]" />
               <Badge tone="brand">Rejected ({data.total})</Badge>
             </div>
+            <ListSummary
+              total={data.total}
+              shown={data.total > data.items.length ? data.items.length : undefined}
+              noun={['business', 'businesses']}
+              activeFilters={countActiveFilters({ q: q.trim() })}
+              onClear={() => setQ('')}
+            />
 
             {data.items.length === 0 || !current ? (
               <StateView

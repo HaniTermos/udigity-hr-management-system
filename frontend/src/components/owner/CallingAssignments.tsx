@@ -10,6 +10,7 @@ import { Badge, DerivedChip, OutcomeBadge, type OutcomeType } from '@/components
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Checkbox, Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { SkeletonTableRow, StateView } from '@/components/ui/State';
 import { Pagination, Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { useToast } from '@/components/ui/Toast';
@@ -233,20 +234,20 @@ export function CallingAssignments() {
           options={agents.map((a) => ({ value: a.id, label: a.name }))}
           wrapperClassName="sm:w-56"
         />
-        {filtered && (
-          <Button
-            variant="ghost"
-            size="md"
-            onClick={() => {
-              setStatus('');
-              setFilterAssignee('');
-              setPage(1);
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
       </div>
+      <ListSummary
+        total={data?.total}
+        loading={isLoading}
+        noun={['business', 'businesses']}
+        activeFilters={countActiveFilters({ status, filterAssignee })}
+        onClear={() => {
+          setStatus('');
+          setFilterAssignee('');
+          setPage(1);
+        }}
+      >
+        {unassignedCount.data ? <span className="text-text-muted">{unassignedCount.data.total} unassigned</span> : null}
+      </ListSummary>
 
       <div className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-xl border border-border-default bg-surface-subtle p-3" role="region" aria-label="Bulk assignment">
         <span className="text-sm font-semibold text-text-primary tabular-nums shrink-0" aria-live="polite">

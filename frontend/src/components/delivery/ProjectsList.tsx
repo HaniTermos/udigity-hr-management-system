@@ -8,6 +8,7 @@ import { ACTIONS } from '@/lib/actions';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { SkeletonCard, SkeletonTableRow, StateView } from '@/components/ui/State';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { useToast } from '@/components/ui/Toast';
@@ -107,6 +108,19 @@ export function ProjectsList() {
         />
         <span className="sm:ml-auto text-xs text-text-muted">Sorted by target delivery date</span>
       </div>
+
+      <ListSummary
+        total={error ? undefined : data?.total}
+        shown={data && data.total > data.items.length ? data.items.length : undefined}
+        loading={isLoading}
+        noun={['project', 'projects']}
+        activeFilters={countActiveFilters({ status, scope, overdue }, { status: 'any', scope: 'all', overdue: false })}
+        onClear={() => {
+          setStatus('any');
+          setScope('all');
+          setOverdue(false);
+        }}
+      />
 
       {error ? (
         <LoadError error={error} onRetry={() => void retry()} backHref="/deals" backLabel="Back to Deals" what="projects" />

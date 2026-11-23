@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Skeleton, StateView } from '@/components/ui/State';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api/client';
 import { employeesListKey } from '@/lib/api/employees';
@@ -300,6 +301,14 @@ export default function TargetsPage() {
               ))}
             </div>
           </div>
+          <ListSummary
+            className="px-4 pt-3"
+            total={workItems.data ? (workFilter === 'all' ? workItems.data.total : filteredWork.length) : undefined}
+            shown={workItems.data && workFilter === 'all' && workItems.data.total > allWork.length ? allWork.length : undefined}
+            noun={['work item', 'work items']}
+            activeFilters={countActiveFilters({ status: workFilter }, { status: 'all' })}
+            onClear={() => setWorkFilter('all')}
+          />
 
           {workItems.error && !workItems.data ? (
             <ApiErrorView error={workItems.error} route={workItems.route} onRetry={() => void workItems.retry()} size="inline" what="the work list" area="Targets & Work Lists" />

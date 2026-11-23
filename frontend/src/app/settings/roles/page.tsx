@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { ApiErrorView } from '@/components/states/ApiErrorView';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
+import { ListSummary } from '@/components/ui/ListSummary';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -160,6 +161,18 @@ export default function RolesStudioPage() {
             Create custom role
           </Button>
         </div>
+
+        <ListSummary
+          total={roles.data ? roleList.length : undefined}
+          loading={!roles.data && !roles.error}
+          noun={['role', 'roles']}
+        >
+          {roles.data ? (
+            <span className="text-text-muted">
+              {systemRoles.length} built-in · {customRoles.length} custom · {roleList.reduce((n, r) => n + r.employeeCount, 0)} role assignments
+            </span>
+          ) : null}
+        </ListSummary>
 
         {loadError && !loading ? (
           <ApiErrorView

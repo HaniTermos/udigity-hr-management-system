@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { DateInput, Textarea } from '@/components/ui/Input';
 import { SkeletonCard, StateView } from '@/components/ui/State';
 import { Tabs } from '@/components/ui/Tabs';
+import { ListSummary } from '@/components/ui/ListSummary';
 import { useToast } from '@/components/ui/Toast';
 import { adminPaths, listPolicyFlags } from '@/lib/api/admin';
 import {
@@ -88,6 +89,13 @@ export function AttendanceCorrections() {
           setTab(id as TabId);
           setSelectedId(null);
         }}
+      />
+
+      <ListSummary
+        total={error ? undefined : data?.total}
+        shown={data && data.total > items.length ? items.length : undefined}
+        loading={isLoading}
+        noun={effectiveTab === 'corrected' ? ['corrected session', 'corrected sessions'] : effectiveTab === 'employee_request' ? ['request', 'requests'] : ['session to review', 'sessions to review']}
       />
 
       {isLoading ? (

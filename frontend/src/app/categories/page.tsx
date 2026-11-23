@@ -8,6 +8,8 @@ import { ApiError } from '@/lib/api/client';
 import { createCategory, deactivateCategory, renameCategory, type CategoryRow } from '@/lib/api/businesses';
 import { Button } from '@/components/ui/Button';
 import { NoticeAccess } from '@/components/ui/NoticeAccess';
+import { SearchInput, Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { useToast } from '@/components/ui/Toast';
 import { ErrorState } from '@/components/businesses/AsyncState';
 import { AddCategoryCard, RemoveCategoryDialog } from '@/components/businesses/CategoryPanels';
@@ -55,6 +57,13 @@ function CategoriesContent() {
   const [removing, setRemoving] = useState<CategoryRow | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string>();
+  const [nameQ, setNameQ] = useState('');
+  const [statusF, setStatusF] = useState<'' | 'active' | 'inactive'>('');
+  const shownRows = (data ?? []).filter(
+    (c) =>
+      (!nameQ.trim() || c.name.toLowerCase().includes(nameQ.trim().toLowerCase())) &&
+      (statusF === '' || (statusF === 'active' ? c.active : !c.active)),
+  );
 
   const fieldMessage = (err: unknown, fallback: string) => {
     if (err instanceof ApiError) {
@@ -127,8 +136,40 @@ function CategoriesContent() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
         <div className="flex flex-col gap-3 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+            <SearchInput
+              label="Search categories"
+              placeholder="Search categories"
+              value={nameQ}
+              onChange={(e) => setNameQ(e.target.value)}
+              wrapperClassName="sm:max-w-sm"
+            />
+            {canManage && (
+              <Select
+                aria-label="Filter by status"
+                value={statusF}
+                onChange={(e) => setStatusF(e.target.value as typeof statusF)}
+                options={[
+                  { value: '', label: 'All statuses' },
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+                wrapperClassName="sm:w-44"
+              />
+            )}
+          </div>
+          <ListSummary
+            total={data ? shownRows.length : undefined}
+            loading={isLoading}
+            noun={['category', 'categories']}
+            activeFilters={countActiveFilters({ q: nameQ.trim(), status: statusF })}
+            onClear={() => {
+              setNameQ('');
+              setStatusF('');
+            }}
+          />
           <CategoryTable
-            rows={data ?? []}
+            rows={shownRows}
             loading={isLoading}
             error={error ? <ErrorState error={error} onRetry={() => mutate()} /> : undefined}
             canManage={canManage}

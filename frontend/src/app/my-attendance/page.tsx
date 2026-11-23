@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { DateInput, Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { EmptyState, LoadErrorState, LoadingState } from '@/components/states';
 import { AttendanceTable, SummaryTiles } from '@/components/attendance/AttendanceTable';
 import { CorrectionDrawer } from '@/components/attendance/CorrectionDrawer';
@@ -64,6 +65,20 @@ export default function MyAttendancePage() {
         </div>
 
         {sessions.data && <SummaryTiles summary={sessions.data.summary} />}
+
+        {sessions.data && (
+          <ListSummary
+            total={sessions.data.total}
+            shown={sessions.data.total > sessions.data.items.length ? sessions.data.items.length : undefined}
+            noun={['session', 'sessions']}
+            activeFilters={countActiveFilters({ period }, { period: 'month' })}
+            onClear={() => {
+              setPeriod('month');
+              setCustomFrom('');
+              setCustomTo('');
+            }}
+          />
+        )}
 
         {earlier && (
           <Alert

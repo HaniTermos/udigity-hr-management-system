@@ -9,6 +9,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { BusinessFilters, EMPTY_FILTERS, filtersToQuery, type DirectoryFilterState } from '@/components/businesses/BusinessFilters';
 import { BusinessTable } from '@/components/businesses/BusinessTable';
 import { ErrorState } from '@/components/businesses/AsyncState';
@@ -73,6 +74,14 @@ function DirectoryContent() {
         creators={data?.facets.creators ?? []}
         correctionCount={data?.counts.correctionRequested}
         showArchived={isOwner}
+      />
+
+      <ListSummary
+        total={data?.total}
+        loading={isLoading}
+        noun={['business', 'businesses']}
+        activeFilters={countActiveFilters(filters as unknown as Record<string, unknown>, EMPTY_FILTERS as unknown as Record<string, unknown>)}
+        onClear={() => onFilters(EMPTY_FILTERS)}
       />
 
       <BusinessTable

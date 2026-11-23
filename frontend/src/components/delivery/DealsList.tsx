@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Badge, CountBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SearchInput, Select } from '@/components/ui/Input';
+import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { SkeletonTableRow, StateView } from '@/components/ui/State';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { useAuth } from '@/lib/auth';
@@ -150,9 +151,24 @@ export function DealsList() {
             wrapperClassName="w-full min-w-0"
           />
         </div>
-        <div className="flex justify-end">
+        <ListSummary
+          total={error ? undefined : total}
+          loading={isLoading}
+          noun={tab === 'closed' ? ['closed deal', 'closed deals'] : ['opportunity', 'opportunities']}
+          activeFilters={countActiveFilters(
+            { q: search ?? '', scope, closed: tab === 'closed' ? closed : 'all', status },
+            { q: '', scope: 'all', closed: 'all', status: 'any' },
+          )}
+          onClear={() => {
+            setQ('');
+            setScope('all');
+            setClosed('all');
+            setStatus('any');
+            setPage(1);
+          }}
+        >
           <span className="text-xs text-text-muted">{tab === 'closed' ? 'Sorted by closed date, newest first' : 'Sorted by date created, newest first'}</span>
-        </div>
+        </ListSummary>
       </div>
 
       {error ? (
