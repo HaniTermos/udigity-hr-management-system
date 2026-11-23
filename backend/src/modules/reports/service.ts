@@ -347,7 +347,7 @@ const STEP_UP_ERRORS = {
  * the request (`totpCode`). The code is checked in its own transaction so failures count toward
  * the factor lockout even though the export is refused.
  */
-async function assertStepUp(req: Request, reportType: string, totpCode: string | undefined): Promise<void> {
+export async function assertStepUp(req: Request, reportType: string, totpCode: string | undefined): Promise<void> {
   const u = req.user!;
   const now = new Date();
   if (await hasRecentStepUp(u.sessionId, now, EXPORT_LIMITS.stepUpMinutes)) return;

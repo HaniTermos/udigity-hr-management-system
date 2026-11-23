@@ -162,7 +162,7 @@ export async function findOverlappingTarget(
   await db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`target:${input.employeeId}:${input.metric}`]);
   const { rows } = await db.query<{ id: string }>(
     `SELECT id FROM targets
-      WHERE employee_id = $1 AND metric = $2 AND period = $3
+      WHERE employee_id = $1 AND metric = $2 AND period = $3 AND archived_at IS NULL
         AND start_date <= $5::date AND end_date >= $4::date
       LIMIT 1`,
     [input.employeeId, input.metric, input.period, input.startDate, input.endDate]
@@ -179,7 +179,8 @@ export async function listTargets(
     ? orderByClause({ sort: options.sort, order: options.order ?? 'desc' }, TARGET_SORT, 'startDate', 't.id')
     : 'ORDER BY t.start_date DESC, t.created_at DESC, t.id DESC';
   const params: unknown[] = [];
-  const conditions: string[] = [];
+  // 2026-11-24: archived targets (data tools) are hidden from every list.
+  const conditions: string[] = ['t.archived_at IS NULL'];
 
   if (options.employeeId) {
     params.push(options.employeeId);
@@ -217,7 +218,7 @@ export async function listActiveTargets(db: Queryable, date: string, limit = 20)
     `SELECT t.*, e.full_name AS employee_name
        FROM targets t
        LEFT JOIN employees e ON e.id = t.employee_id
-      WHERE t.start_date <= $1::date AND t.end_date >= $1::date
+      WHERE t.start_date <= $1::date AND t.end_date >= $1::date AND t.archived_at IS NULL
       ORDER BY t.end_date, t.created_at
       LIMIT $2`,
     [date, limit]
