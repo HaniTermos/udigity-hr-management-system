@@ -75,6 +75,7 @@ export const AUTHZ_MATRIX: Readonly<Record<string, MatrixRow>> = Object.freeze({
   'data.export': ownerOnlyRow('3.10', 'List export xlsx/csv; step-up TOTP <= 10 min; audited data.exported'),
   'data.import': ownerOnlyRow('3.10', 'Import xlsx/csv: preview then per-row create via module rules; audited'),
   'data.bulk': ownerOnlyRow('3.10', 'Bulk actions via module commands, per-record audit'),
+  'data.automate': ownerOnlyRow('3.10', 'Recurring rules that create targets / work items (system actor, audited)'),
   // Owner decision 2026-11-16: smart delete (no history → removed; history → anonymized). Not self, not the last Owner.
   'employee.delete': ownerOnlyRow('3.2', 'Smart delete; name retyped to confirm; audited employee.deleted'),
   'employee.read_open_items': ownerOnlyRow('3.2', 'OWN-003 open-work impact; BL-06 (BE1-R4)'),

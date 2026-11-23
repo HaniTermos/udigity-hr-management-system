@@ -8,7 +8,7 @@ import { HttpError, notFound, ruleViolation, versionConflict } from '../../share
 import { isValidDate } from '../attendance/time.js';
 import { computeProgress, derivePeriodEnd, isMonday, progressContext, type ProgressContext } from './progress.js';
 import { access, type Action, type Principal } from '../../shared/access.js';
-import { runCommand, audit } from '../../shared/tx.js';
+import { runCommand, audit, type CommandContext } from '../../shared/tx.js';
 import * as repo from './repo.js';
 import type { CreateTargetInput, CreateWorkItemInput, TargetDto, UpdateTargetInput, UpdateWorkItemInput, WorkItemDto } from './schemas.js';
 
@@ -64,7 +64,12 @@ function resolvePeriod(input: CreateTargetInput, today: string): string {
 }
 
 export async function createTarget(req: Request, input: CreateTargetInput): Promise<TargetDto> {
-  return runCommand(req, async (ctx) => {
+  return runCommand(req, (ctx) => createTargetIn(ctx, input));
+}
+
+/** Same rules as POST /api/targets, inside a given command (also used by recurring rules, system actor). */
+export async function createTargetIn(ctx: CommandContext, input: CreateTargetInput): Promise<TargetDto> {
+  {
     const pctx = await progressContext(ctx.tx);
     const endDate = resolvePeriod(input, pctx.today);
     const clash = await repo.findOverlappingTarget(ctx.tx, { employeeId: input.employeeId, metric: input.metric, period: input.period, startDate: input.startDate, endDate });
@@ -88,7 +93,7 @@ export async function createTarget(req: Request, input: CreateTargetInput): Prom
       },
     });
     return target;
-  });
+  }
 }
 
 export async function updateTarget(req: Request, id: string, input: UpdateTargetInput): Promise<TargetDto> {
@@ -208,12 +213,15 @@ const workItemAuditFields = (w: WorkItemDto) => ({
 });
 
 export async function createWorkItem(req: Request, input: CreateWorkItemInput): Promise<WorkItemDto> {
-  return runCommand(req, async (ctx) => {
-    const item = await repo.insertWorkItem(ctx.tx, input);
-    // R2-03: audit in the same transaction (placeholder name, G2).
-    await audit(ctx, { eventName: 'work_item.created', entityType: 'work_item', entityId: item.id, after: workItemAuditFields(item) });
-    return item;
-  });
+  return runCommand(req, (ctx) => createWorkItemIn(ctx, input));
+}
+
+/** Same as POST /api/work-items inside a given command (also used by recurring rules, system actor). */
+export async function createWorkItemIn(ctx: CommandContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
+  const item = await repo.insertWorkItem(ctx.tx, input);
+  // R2-03: audit in the same transaction (placeholder name, G2).
+  await audit(ctx, { eventName: 'work_item.created', entityType: 'work_item', entityId: item.id, after: workItemAuditFields(item) });
+  return item;
 }
 
 /**

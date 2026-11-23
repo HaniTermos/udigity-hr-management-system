@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { defineMatrixActions } from '../access/schemas.js';
 import { safeString } from '../../shared/validation.js';
 
-export const DATATOOLS_ACTIONS = defineMatrixActions(['data.export', 'data.import', 'data.bulk'] as const);
+export const DATATOOLS_ACTIONS = defineMatrixActions(['data.export', 'data.import', 'data.bulk', 'data.automate'] as const);
 
 export const EXPORT_ENTITIES = [
   'employees',

@@ -6,6 +6,9 @@ import { requireAction } from '../../shared/access.js';
 import { HttpError } from '../../shared/errors.js';
 import { BULK_ENTITIES, BulkBodySchema, EXPORT_ENTITIES, ExportBodySchema, IMPORT_ENTITIES } from './schemas.js';
 import { BULK_ACTIONS, bulkAction, exportList, EXPORT_ROW_CAP, importList, importTemplate, IMPORT_ROW_CAP } from './service.js';
+import { createRule, listRules, RecurringPatchSchema, RecurringRuleSchema, runDueRules, updateRule } from './recurring.js';
+import { pool } from '../../db/pool.js';
+import { runCommand } from '../../shared/tx.js';
 
 const router = Router();
 const ExportEntity = z.enum(EXPORT_ENTITIES);
@@ -79,6 +82,44 @@ router.post(
     const entity = BulkEntity.parse(req.params.entity);
     const body = BulkBodySchema.parse(req.body);
     res.json(await bulkAction(req, entity, body.ids, body.action, body.reason));
+  })
+);
+
+// ---- Automatic records (recurring rules) ----
+router.get(
+  '/recurring',
+  authenticate,
+  requireAction('data.automate'),
+  h(async (req, res) => {
+    res.json(await listRules(pool, req.query.archived === 'include'));
+  })
+);
+router.post(
+  '/recurring',
+  authenticate,
+  requireAction('data.automate'),
+  h(async (req, res) => {
+    const body = RecurringRuleSchema.parse(req.body);
+    res.status(201).json(await runCommand(req, (ctx) => createRule(ctx, body)));
+  })
+);
+router.patch(
+  '/recurring/:id',
+  authenticate,
+  requireAction('data.automate'),
+  h(async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const body = RecurringPatchSchema.parse(req.body);
+    res.json(await runCommand(req, (ctx) => updateRule(ctx, id, body)));
+  })
+);
+// Run the due rules now (same job body; idempotent per rule and date).
+router.post(
+  '/recurring/run',
+  authenticate,
+  requireAction('data.automate'),
+  h(async (req, res) => {
+    res.json(await runCommand(req, (ctx) => runDueRules(ctx)));
   })
 );
 

@@ -24,7 +24,8 @@ export type JobKind =
   | 'projects.provision_retry' // J-07
   | 'reports.daily_snapshot' // J-08 (not in v1, OQ-17)
   | 'platform.heartbeat' // J-09
-  | 'platform.retention_purge'; // J-12
+  | 'platform.retention_purge' // J-12
+  | 'datatools.recurring'; // automatic records (recurring rules, 2026-11-24)
 
 export interface JobSchedule {
   /** `every:<seconds>` or `daily:<HH:MM>` in company time (needs `company.timezone`). */
