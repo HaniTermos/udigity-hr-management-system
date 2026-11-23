@@ -61,6 +61,7 @@ export const ACTIONS = {
   dataExport: 'data.export',
   dataImport: 'data.import',
   dataBulk: 'data.bulk',
+  dataAutomate: 'data.automate',
 } as const;
 
 export type ActionName = (typeof ACTIONS)[keyof typeof ACTIONS];
@@ -86,6 +87,7 @@ export const ROLE_DEFAULTS: Partial<Record<ActionName, readonly Role[]>> = {
   [ACTIONS.dataExport]: ['owner'],
   [ACTIONS.dataImport]: ['owner'],
   [ACTIONS.dataBulk]: ['owner'],
+  [ACTIONS.dataAutomate]: ['owner'],
   [ACTIONS.roleList]: ['owner'],
   [ACTIONS.reportRead]: ['owner'],
   [ACTIONS.dashboardOwnerRead]: ['owner'],

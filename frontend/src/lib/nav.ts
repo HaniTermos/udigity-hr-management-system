@@ -41,6 +41,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { name: 'Attendance', href: '/attendance/monitor', icon: 'users', action: ACTIONS.attendanceCorrectionReview },
       { name: 'Employees', href: '/employees', icon: 'users', action: ACTIONS.employeeList, mobilePriority: 6 },
       { name: 'Targets & Work Lists', href: '/targets', icon: 'target', action: ACTIONS.targetSet },
+      { name: 'Automations', href: '/automations', icon: 'calendar', action: ACTIONS.dataAutomate },
       { name: 'Calling Assignments', href: '/calling-assignments', icon: 'phone', action: ACTIONS.callingAssign },
       { name: 'Reports & Exports', href: '/reports', icon: 'file-text', action: ACTIONS.reportRead },
       { name: 'Delivery Monitor', href: '/delivery-monitor', icon: 'list', action: ACTIONS.reminderMonitorRead, built: true },
