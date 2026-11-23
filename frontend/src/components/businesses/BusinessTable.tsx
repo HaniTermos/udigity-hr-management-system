@@ -6,6 +6,7 @@ import { Pagination, Table, TBody, TD, TH, THead, TR, type SortDirection } from 
 import { StateView } from '@/components/ui/State';
 import { Button } from '@/components/ui/Button';
 import { FlagChips } from './FlagChips';
+import { RowCheckbox, SelectAllCheckbox, type RowSelection } from '@/components/datatools/BulkBar';
 import { ListSkeleton } from './AsyncState';
 import { formatDay, formatPhone, socialSecondLine } from './format';
 
@@ -64,6 +65,7 @@ export function BusinessTable({
   onSort,
   onPageChange,
   onClearFilters,
+  selection,
 }: {
   rows: BusinessRow[];
   loading?: boolean;
@@ -77,6 +79,8 @@ export function BusinessTable({
   onSort: () => void;
   onPageChange: (page: number) => void;
   onClearFilters?: () => void;
+  /** Row checkboxes for bulk actions (Owner with data.bulk). */
+  selection?: RowSelection;
 }) {
   const router = useRouter();
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -90,6 +94,11 @@ export function BusinessTable({
         <Table aria-label="Businesses">
           <THead>
             <tr>
+              {selection && (
+                <TH className="w-10">
+                  <SelectAllCheckbox checked={selection.allSelected} indeterminate={selection.someSelected} onChange={selection.toggleAll} />
+                </TH>
+              )}
               <TH sort={sort} onSort={onSort}>
                 Business
               </TH>
@@ -102,7 +111,12 @@ export function BusinessTable({
           </THead>
           <TBody>
             {rows.map((b) => (
-              <TR key={b.id} className="cursor-pointer" onClick={() => router.push(`/businesses/${b.id}`)}>
+              <TR key={b.id} className="cursor-pointer" onClick={() => router.push(`/businesses/${b.id}`)} selected={selection?.isSelected(b.id)}>
+                {selection && (
+                  <TD onClick={(e) => e.stopPropagation()}>
+                    <RowCheckbox label={b.name} checked={selection.isSelected(b.id)} onChange={(on) => selection.toggle(b.id, on)} />
+                  </TD>
+                )}
                 <TD className="max-w-[260px]">
                   <BusinessNameCell
                     name={b.name}

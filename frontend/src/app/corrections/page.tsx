@@ -14,6 +14,7 @@ import { CorrectionsTable } from '@/components/businesses/CorrectionsTable';
 import { useBusinessAccess, useCorrections } from '@/components/businesses/hooks';
 import { PageHeader } from '@/components/businesses/PageHeader';
 import { ResolveCorrectionDrawer } from '@/components/businesses/ResolveCorrectionDrawer';
+import { ExportButton } from '@/components/datatools/ExportButton';
 
 const PAGE_SIZE = 10;
 
@@ -118,7 +119,9 @@ function CorrectionsContent() {
           setAge('');
           setPage(1);
         }}
-      />
+      >
+        <ExportButton entity="corrections" filters={{ tab, status: tab === 'open' ? status : '', q: q.trim() }} />
+      </ListSummary>
 
       <CorrectionsTable
         rows={data?.items ?? []}

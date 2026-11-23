@@ -57,6 +57,10 @@ export const ACTIONS = {
   projectRead: 'project.read',
   projectProvisionRetry: 'project.provision_retry',
   dealFinalize: 'deal.finalize',
+  // Owner data tools (2026-11-24): list export, import, bulk actions.
+  dataExport: 'data.export',
+  dataImport: 'data.import',
+  dataBulk: 'data.bulk',
 } as const;
 
 export type ActionName = (typeof ACTIONS)[keyof typeof ACTIONS];
@@ -79,6 +83,9 @@ export const ROLE_DEFAULTS: Partial<Record<ActionName, readonly Role[]>> = {
   [ACTIONS.dashboardSelfRead]: ALL,
   [ACTIONS.notificationList]: ALL,
   [ACTIONS.employeeList]: ['owner'],
+  [ACTIONS.dataExport]: ['owner'],
+  [ACTIONS.dataImport]: ['owner'],
+  [ACTIONS.dataBulk]: ['owner'],
   [ACTIONS.roleList]: ['owner'],
   [ACTIONS.reportRead]: ['owner'],
   [ACTIONS.dashboardOwnerRead]: ['owner'],

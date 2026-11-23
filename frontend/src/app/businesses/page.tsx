@@ -10,6 +10,9 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
+import { BulkBar, useRowSelection } from '@/components/datatools/BulkBar';
+import { ExportButton } from '@/components/datatools/ExportButton';
+import { ImportButton } from '@/components/datatools/ImportButton';
 import { BusinessFilters, EMPTY_FILTERS, filtersToQuery, type DirectoryFilterState } from '@/components/businesses/BusinessFilters';
 import { BusinessTable } from '@/components/businesses/BusinessTable';
 import { ErrorState } from '@/components/businesses/AsyncState';
@@ -42,6 +45,8 @@ function DirectoryContent() {
   };
   // Hidden/archived records are shown to whoever may restore them (capability, not role name; B-11).
   const isOwner = allowed(ACTIONS.businessRestore);
+  const canBulk = allowed(ACTIONS.dataBulk);
+  const selection = useRowSelection((data?.items ?? []).map((b) => b.id));
 
   return (
     <div className="space-y-4 max-w-[1200px] mx-auto">
@@ -82,9 +87,24 @@ function DirectoryContent() {
         noun={['business', 'businesses']}
         activeFilters={countActiveFilters(filters as unknown as Record<string, unknown>, EMPTY_FILTERS as unknown as Record<string, unknown>)}
         onClear={() => onFilters(EMPTY_FILTERS)}
+      >
+        <ExportButton entity="businesses" filters={filtersToQuery({ ...filters, q: debouncedQ })} />
+        <ImportButton entity="businesses" noun="businesses" onDone={() => void mutate()} />
+      </ListSummary>
+      <BulkBar
+        entity="businesses"
+        selected={selection.selected}
+        noun={['business', 'businesses']}
+        onClear={selection.clear}
+        onDone={() => void mutate()}
+        actions={[
+          { action: 'archive', label: 'Archive', destructive: true, reason: true, confirm: 'Archived businesses disappear for every other role and leave calling. Their history is kept and you can restore them.' },
+          { action: 'restore', label: 'Restore', confirm: 'Restored businesses come back for the roles that may see them.' },
+        ]}
       />
 
       <BusinessTable
+        selection={canBulk ? selection : undefined}
         rows={data?.items ?? []}
         loading={isLoading}
         error={error ? <ErrorState error={error} onRetry={() => mutate()} /> : undefined}

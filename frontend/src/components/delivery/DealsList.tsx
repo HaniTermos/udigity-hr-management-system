@@ -23,6 +23,7 @@ import {
   PersonCell,
   ProjectStatusBadge,
   PROJECT_STATUS_OPTION_LABEL } from './shared';
+import { ExportButton } from '@/components/datatools/ExportButton';
 
 const PAGE_SIZE = 50;
 const SCOPE_OPTIONS = [
@@ -168,6 +169,7 @@ export function DealsList() {
           }}
         >
           <span className="text-xs text-text-muted">{tab === 'closed' ? 'Sorted by closed date, newest first' : 'Sorted by date created, newest first'}</span>
+          <ExportButton entity="deals" filters={{ tab, q: search }} />
         </ListSummary>
       </div>
 

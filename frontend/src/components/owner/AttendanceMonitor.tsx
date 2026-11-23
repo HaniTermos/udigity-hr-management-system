@@ -28,6 +28,7 @@ import { employeesListKey, listEmployees } from '@/lib/api/employees';
 import { AttendanceDaysOff } from './AttendanceDaysOff';
 import { AttendanceRemoteExceptions } from './AttendanceRemoteExceptions';
 import { formatClock, formatWeekdayDay, useCompanyTimezone } from './format';
+import { ExportButton } from '@/components/datatools/ExportButton';
 
 const STATUS: Record<MonitorStatus, { label: string; tone: BadgeTone }> = {
   checked_in: { label: 'Checked in', tone: 'success' },
@@ -109,7 +110,9 @@ export function AttendanceMonitor() {
           setDate('');
           setEmployeeId('');
         }}
-      />
+      >
+        <ExportButton entity="attendance_sessions" filters={{ from: date, to: date, employeeId }} label="Export attendance" />
+      </ListSummary>
 
       {isLoading ? (
         <div className="space-y-4" aria-busy="true">

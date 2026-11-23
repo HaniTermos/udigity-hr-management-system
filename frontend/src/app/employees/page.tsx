@@ -6,6 +6,9 @@ import useSWR from 'swr';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
+import { BulkBar, useRowSelection } from '@/components/datatools/BulkBar';
+import { ExportButton } from '@/components/datatools/ExportButton';
+import { ImportButton } from '@/components/datatools/ImportButton';
 import { Icon } from '@/components/ui/Icon';
 import { Select, SearchInput } from '@/components/ui/Input';
 import { SkeletonTableRow, StateView } from '@/components/ui/State';
@@ -39,6 +42,8 @@ function EmployeesView() {
   const { data, error, isLoading, mutate } = useSWR(allowed ? key : null, () => listEmployees(query));
 
   const employees = data?.items ?? [];
+  const canBulk = useCapability(ACTIONS.dataBulk);
+  const selection = useRowSelection(employees.map((e) => e.id));
   const filtered = Boolean(q || role || status);
   const denied = !allowed || (error instanceof ApiError && error.isPermissionDenied);
 
@@ -105,6 +110,20 @@ function EmployeesView() {
             setRole('');
             setStatus('');
           }}
+        >
+          <ExportButton entity="employees" filters={{ q, role, status }} />
+          <ImportButton entity="employees" noun="employees" onDone={() => void mutate()} />
+        </ListSummary>
+        <BulkBar
+          entity="employees"
+          selected={selection.selected}
+          noun={['employee', 'employees']}
+          onClear={selection.clear}
+          onDone={() => void mutate()}
+          actions={[
+            { action: 'deactivate', label: 'Deactivate', destructive: true, reason: true, confirm: 'Each selected employee is signed out everywhere and can no longer sign in. You and the last active Owner are skipped.' },
+            { action: 'activate', label: 'Reactivate', confirm: 'Each selected employee gets a new set-password invitation by email; old passwords and 2FA no longer work.' },
+          ]}
         />
 
         {isLoading ? (
@@ -142,7 +161,7 @@ function EmployeesView() {
             }
           />
         ) : (
-          <EmployeeTable employees={employees} timeZone={timeZone} onOpen={setTarget} />
+          <EmployeeTable employees={employees} timeZone={timeZone} onOpen={setTarget} selection={canBulk ? selection : undefined} />
         )}
 
         <div className="flex flex-col lg:flex-row items-start justify-between gap-4">

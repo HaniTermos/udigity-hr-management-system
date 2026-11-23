@@ -9,6 +9,7 @@ import { StateView } from '@/components/ui/State';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { ListSkeleton } from './AsyncState';
 import { formatDay } from './format';
+import { RowCheckbox, SelectAllCheckbox, type RowSelection } from '@/components/datatools/BulkBar';
 
 function RenameCell({
   row,
@@ -68,6 +69,8 @@ export function CategoryTable({
   onCancelRename,
   onRename,
   onRemove,
+  onReactivate,
+  selection,
 }: {
   rows: CategoryRow[];
   loading?: boolean;
@@ -80,6 +83,10 @@ export function CategoryTable({
   onCancelRename: () => void;
   onRename: (id: string, name: string) => void;
   onRemove: (row: CategoryRow) => void;
+  /** Owner: bring an inactive category back (data tools). */
+  onReactivate?: (row: CategoryRow) => void;
+  /** Row checkboxes for bulk actions (Owner with data.bulk). */
+  selection?: RowSelection;
 }) {
   const [order, setOrder] = useState<'ascending' | 'descending'>('ascending');
   const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name) * (order === 'ascending' ? 1 : -1));
@@ -91,6 +98,11 @@ export function CategoryTable({
         <Table aria-label="Categories">
           <THead>
             <tr>
+              {selection && (
+                <TH className="w-10">
+                  <SelectAllCheckbox checked={selection.allSelected} indeterminate={selection.someSelected} onChange={selection.toggleAll} />
+                </TH>
+              )}
               <TH sort={order} onSort={() => setOrder((o) => (o === 'ascending' ? 'descending' : 'ascending'))}>
                 Category
               </TH>
@@ -102,7 +114,12 @@ export function CategoryTable({
           </THead>
           <TBody>
             {sorted.map((c) => (
-              <TR key={c.id}>
+              <TR key={c.id} selected={selection?.isSelected(c.id)}>
+                {selection && (
+                  <TD>
+                    {!c.system && <RowCheckbox label={c.name} checked={selection.isSelected(c.id)} onChange={(on) => selection.toggle(c.id, on)} />}
+                  </TD>
+                )}
                 <TD className="min-w-[200px]">
                   {renamingId === c.id ? (
                     <RenameCell
@@ -130,6 +147,11 @@ export function CategoryTable({
                       ) : (
                         <Button variant="link" onClick={() => onStartRename(c.id)} aria-label={`Rename ${c.name}`}>
                           Rename
+                        </Button>
+                      )}
+                      {!c.active && !c.system && onReactivate && (
+                        <Button variant="link" onClick={() => onReactivate(c)} aria-label={`Reactivate ${c.name}`}>
+                          Reactivate
                         </Button>
                       )}
                       {c.active && !c.system && (

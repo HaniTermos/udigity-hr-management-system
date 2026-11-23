@@ -11,6 +11,10 @@ import { NoticeAccess } from '@/components/ui/NoticeAccess';
 import { SearchInput, Select } from '@/components/ui/Input';
 import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
 import { useToast } from '@/components/ui/Toast';
+import { BulkBar, useRowSelection } from '@/components/datatools/BulkBar';
+import { ExportButton } from '@/components/datatools/ExportButton';
+import { ImportButton } from '@/components/datatools/ImportButton';
+import { runBulk } from '@/lib/api/datatools';
 import { ErrorState } from '@/components/businesses/AsyncState';
 import { AddCategoryCard, RemoveCategoryDialog } from '@/components/businesses/CategoryPanels';
 import { CategoryTable } from '@/components/businesses/CategoryTable';
@@ -59,11 +63,24 @@ function CategoriesContent() {
   const [removeError, setRemoveError] = useState<string>();
   const [nameQ, setNameQ] = useState('');
   const [statusF, setStatusF] = useState<'' | 'active' | 'inactive'>('');
+  const canBulk = allowed(ACTIONS.dataBulk);
   const shownRows = (data ?? []).filter(
     (c) =>
       (!nameQ.trim() || c.name.toLowerCase().includes(nameQ.trim().toLowerCase())) &&
       (statusF === '' || (statusF === 'active' ? c.active : !c.active)),
   );
+  const selection = useRowSelection(shownRows.filter((c) => !c.system).map((c) => c.id));
+
+  async function reactivate(row: CategoryRow) {
+    try {
+      const r = await runBulk('categories', [row.id], 'activate');
+      await mutate();
+      if (r.failed) toast.show({ tone: 'error', title: `Could not reactivate ${row.name}`, body: r.results[0]?.error });
+      else toast.show({ tone: 'success', title: `${row.name} reactivated` });
+    } catch (err) {
+      toast.show({ tone: 'error', title: `Could not reactivate ${row.name}`, body: err instanceof ApiError ? err.message : undefined });
+    }
+  }
 
   const fieldMessage = (err: unknown, fallback: string) => {
     if (err instanceof ApiError) {
@@ -167,8 +184,24 @@ function CategoriesContent() {
               setNameQ('');
               setStatusF('');
             }}
+          >
+            <ExportButton entity="categories" filters={{ status: statusF }} />
+            <ImportButton entity="categories" noun="categories" onDone={() => void mutate()} />
+          </ListSummary>
+          <BulkBar
+            entity="categories"
+            selected={selection.selected}
+            noun={['category', 'categories']}
+            onClear={selection.clear}
+            onDone={() => void mutate()}
+            actions={[
+              { action: 'deactivate', label: 'Deactivate', destructive: true, confirm: 'Deactivated categories can no longer be picked for businesses; existing businesses keep them.' },
+              { action: 'activate', label: 'Reactivate', confirm: 'Reactivated categories can be picked again. A name already used by an active category is skipped.' },
+            ]}
           />
           <CategoryTable
+            selection={canBulk ? selection : undefined}
+            onReactivate={canBulk ? (row) => void reactivate(row) : undefined}
             rows={shownRows}
             loading={isLoading}
             error={error ? <ErrorState error={error} onRetry={() => mutate()} /> : undefined}

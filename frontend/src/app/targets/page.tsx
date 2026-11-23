@@ -14,6 +14,10 @@ import { Icon } from '@/components/ui/Icon';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Skeleton, StateView } from '@/components/ui/State';
 import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
+import { BulkBar, RowCheckbox, useRowSelection } from '@/components/datatools/BulkBar';
+import { ExportButton } from '@/components/datatools/ExportButton';
+import { ImportButton } from '@/components/datatools/ImportButton';
+import { runBulk } from '@/lib/api/datatools';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api/client';
 import { employeesListKey } from '@/lib/api/employees';
@@ -213,6 +217,21 @@ export default function TargetsPage() {
   const openCount = allWork.filter((i) => i.status !== 'completed' && i.status !== 'cancelled').length;
   const doneCount = allWork.filter((i) => i.status === 'completed').length;
   const m = metrics.data;
+  const canBulk = useCapability(ACTIONS.dataBulk);
+  const workSelection = useRowSelection(filteredWork.map((i) => i.id));
+  const targetSelection = useRowSelection((targets.data?.items ?? []).map((x) => x.id));
+  const workExportFilters = workFilter === 'open' ? { state: 'open' } : workFilter === 'completed' ? { status: 'completed' } : {};
+
+  async function archiveTarget(target: TargetItem) {
+    try {
+      const r = await runBulk('targets', [target.id], 'archive');
+      await targets.mutate();
+      if (r.failed) toast.show({ tone: 'error', title: 'Could not archive the target', body: r.results[0]?.error });
+      else toast.show({ tone: 'success', title: 'Target archived', body: 'It no longer counts on My Day.' });
+    } catch (err) {
+      toast.show({ tone: 'error', title: 'Could not archive the target', body: errText(err, 'Try again.') });
+    }
+  }
 
   return (
     <AppShell>
@@ -308,7 +327,24 @@ export default function TargetsPage() {
             noun={['work item', 'work items']}
             activeFilters={countActiveFilters({ status: workFilter }, { status: 'all' })}
             onClear={() => setWorkFilter('all')}
-          />
+          >
+            <ExportButton entity="work_items" filters={workExportFilters} />
+            <ImportButton entity="work_items" noun="work items" onDone={() => void workItems.mutate()} />
+          </ListSummary>
+          <div className="px-4 pt-2">
+            <BulkBar
+              entity="work_items"
+              selected={workSelection.selected}
+              noun={['work item', 'work items']}
+              onClear={workSelection.clear}
+              onDone={() => void workItems.mutate()}
+              actions={[
+                { action: 'complete', label: 'Mark complete', confirm: 'The selected work items are marked completed.' },
+                { action: 'reopen', label: 'Reopen', confirm: 'The selected work items are opened again.' },
+                { action: 'cancel', label: 'Cancel', destructive: true, confirm: 'Cancelled work items stay in the history but are no longer open.' },
+              ]}
+            />
+          </div>
 
           {workItems.error && !workItems.data ? (
             <ApiErrorView error={workItems.error} route={workItems.route} onRetry={() => void workItems.retry()} size="inline" what="the work list" area="Targets & Work Lists" />
@@ -333,6 +369,11 @@ export default function TargetsPage() {
                 return (
                   <li key={item.id} className="p-4 flex items-start sm:items-center justify-between gap-3.5">
                     <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                      {canBulk && (
+                        <span className="mt-0.5 sm:mt-0">
+                          <RowCheckbox label={item.title} checked={workSelection.isSelected(item.id)} onChange={(on) => workSelection.toggle(item.id, on)} />
+                        </span>
+                      )}
                       <button
                         type="button"
                         role="checkbox"
@@ -381,7 +422,21 @@ export default function TargetsPage() {
         <Card className="overflow-hidden shadow-xs">
           <div className="p-4 border-b border-border-subtle bg-surface-subtle flex items-center justify-between text-xs">
             <h2 className="font-semibold text-text-primary">Targets & territories</h2>
-            <span className="text-text-muted">{targets.data ? `${targets.data.total} configured` : ''}</span>
+            <span className="flex items-center gap-2">
+              <span className="text-text-muted">{targets.data ? `${targets.data.total} configured` : ''}</span>
+              <ExportButton entity="targets" filters={{}} />
+              <ImportButton entity="targets" noun="targets" onDone={() => void targets.mutate()} />
+            </span>
+          </div>
+          <div className="px-4 pt-2">
+            <BulkBar
+              entity="targets"
+              selected={targetSelection.selected}
+              noun={['target', 'targets']}
+              onClear={targetSelection.clear}
+              onDone={() => void targets.mutate()}
+              actions={[{ action: 'archive', label: 'Archive', destructive: true, reason: true, confirm: 'Archived targets are hidden and stop counting on My Day. They are kept and can be restored.' }]}
+            />
           </div>
           {targets.error && !targets.data ? (
             <ApiErrorView error={targets.error} route={targets.route} onRetry={() => void targets.retry()} size="inline" what="targets" area="Targets & Work Lists" />
@@ -399,6 +454,8 @@ export default function TargetsPage() {
                 const note = progressNoteLabel(t.progressNote);
                 return (
                   <li key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      {canBulk && <RowCheckbox label={t.territory || metricLabel(t.metric)} checked={targetSelection.isSelected(t.id)} onChange={(on) => targetSelection.toggle(t.id, on)} />}
                     <div>
                       <div className="font-semibold text-sm text-text-primary">{t.territory || metricLabel(t.metric)}</div>
                       <div className="text-text-secondary mt-0.5">
@@ -408,11 +465,17 @@ export default function TargetsPage() {
                       </div>
                       {note && <div className="text-[11px] text-text-muted mt-0.5">{note}</div>}
                     </div>
+                    </div>
                     <div className="flex items-center gap-3">
                       {pct !== null && <span className="text-[11px] text-text-secondary font-medium tabular-nums">{pct}%</span>}
                       <Button variant="secondary" size="sm" onClick={() => openTargetDialog(t)}>
                         Update
                       </Button>
+                      {canBulk && (
+                        <Button variant="link" size="sm" onClick={() => void archiveTarget(t)} aria-label={`Archive ${t.territory || metricLabel(t.metric)}`}>
+                          Archive
+                        </Button>
+                      )}
                     </div>
                   </li>
                 );

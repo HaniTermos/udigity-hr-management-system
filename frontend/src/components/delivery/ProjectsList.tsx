@@ -24,6 +24,7 @@ import {
   type ProvisionRetryResult,
   type UnprovisionedDeal } from '@/lib/api/projects';
 import { ActionError, AssignedChip, fmtDate, LoadError, OverdueChip, PageTitle, PersonCell, ProjectStatusBadge, PROJECT_STATUS_OPTION_LABEL } from './shared';
+import { ExportButton } from '@/components/datatools/ExportButton';
 
 const STATUS_OPTIONS = [
   { value: 'any', label: 'Status: Any' },
@@ -120,7 +121,9 @@ export function ProjectsList() {
           setScope('all');
           setOverdue(false);
         }}
-      />
+      >
+        <ExportButton entity="projects" filters={{ status: status === 'any' ? '' : status, overdueOnly: overdue || undefined }} />
+      </ListSummary>
 
       {error ? (
         <LoadError error={error} onRetry={() => void retry()} backHref="/deals" backLabel="Back to Deals" what="projects" />

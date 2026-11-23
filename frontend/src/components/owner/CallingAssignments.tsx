@@ -30,6 +30,7 @@ import { employeesListKey, listEmployees } from '@/lib/api/employees';
 import { classifyError } from '@/lib/errorRouting';
 import { formatDayTime, useCompanyTimezone } from './format';
 import { ReassignImpactDialog, type AgentOption } from './ReassignImpactDialog';
+import { ExportButton } from '@/components/datatools/ExportButton';
 
 const OUTCOME_LABEL: Record<string, OutcomeType> = {
   pending: 'Pending',
@@ -247,6 +248,7 @@ export function CallingAssignments() {
         }}
       >
         {unassignedCount.data ? <span className="text-text-muted">{unassignedCount.data.total} unassigned</span> : null}
+        <ExportButton entity="calling_assignments" filters={{ assigneeId: filterAssignee }} />
       </ListSummary>
 
       <div className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-xl border border-border-default bg-surface-subtle p-3" role="region" aria-label="Bulk assignment">

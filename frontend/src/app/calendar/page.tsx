@@ -13,6 +13,7 @@ import { CallingPageHeader, LoadingBlock } from '@/components/calling/CallingPag
 import { FollowUpCommandDialog, FollowUpDrawer, FollowUpGroups, DayAgenda, WeekGrid } from '@/components/calling/FollowUps';
 import { useFollowUps, useQueue } from '@/components/calling/hooks';
 import { addDaysKey, useCallingFormat, weekStartKey } from '@/components/calling/format';
+import { ExportButton } from '@/components/datatools/ExportButton';
 
 /** SCR-CC-004 Follow-ups & calendar (+ SCR-CC-006 drawer). Data: GET /api/follow-ups (list, and a <=62-day range for the week). */
 export default function FollowUpsPage() {
@@ -140,7 +141,9 @@ export default function FollowUpsPage() {
               noun={['follow-up', 'follow-ups']}
               activeFilters={view === 'list' ? countActiveFilters({ state: stateFilter }, { state: 'scheduled' }) : 0}
               onClear={() => setStateFilter('scheduled')}
-            />
+            >
+              <ExportButton entity="follow_ups" filters={{ state: view === 'list' ? stateFilter : '' }} />
+            </ListSummary>
 
             {view === 'list' ? (
               items.length === 0 && !(stateFilter === 'scheduled' && callbackBusinesses.length > 0) ? (

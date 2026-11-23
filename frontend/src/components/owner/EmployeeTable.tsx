@@ -5,6 +5,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Table, TBody, TD, TH, THead, TableContainer, TR } from '@/components/ui/Table';
 import type { EmployeeRow, OpenItemsDto } from '@/lib/api/employees';
 import { formatClock, formatDayTime, formatRoles, useRoleNames } from './format';
+import { RowCheckbox, SelectAllCheckbox, type RowSelection } from '@/components/datatools/BulkBar';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -44,15 +45,22 @@ export interface EmployeeTableProps {
   employees: EmployeeRow[];
   timeZone: string;
   onOpen: (employee: EmployeeRow) => void;
+  /** Row checkboxes for bulk actions (Owner with data.bulk). */
+  selection?: RowSelection;
 }
 
-export function EmployeeTable({ employees, timeZone, onOpen }: EmployeeTableProps) {
+export function EmployeeTable({ employees, timeZone, onOpen, selection }: EmployeeTableProps) {
   const roleNames = useRoleNames();
   return (
     <TableContainer>
       <Table>
         <THead>
           <tr>
+            {selection && (
+              <TH className="w-10">
+                <SelectAllCheckbox checked={selection.allSelected} indeterminate={selection.someSelected} onChange={selection.toggleAll} />
+              </TH>
+            )}
             <TH>Employee</TH>
             <TH>Role</TH>
             <TH>Account</TH>
@@ -68,7 +76,12 @@ export function EmployeeTable({ employees, timeZone, onOpen }: EmployeeTableProp
           {employees.map((emp) => {
             const work = summarizeOpenWork(emp.openWork, emp.role);
             return (
-              <TR key={emp.id} className="border-t border-border-subtle cursor-pointer" onClick={() => onOpen(emp)}>
+              <TR key={emp.id} className="border-t border-border-subtle cursor-pointer" onClick={() => onOpen(emp)} selected={selection?.isSelected(emp.id)}>
+                {selection && (
+                  <TD onClick={(e) => e.stopPropagation()}>
+                    <RowCheckbox label={emp.fullName} checked={selection.isSelected(emp.id)} onChange={(on) => selection.toggle(emp.id, on)} />
+                  </TD>
+                )}
                 <TD>
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar name={emp.fullName} size="sm" tone="neutral" />
