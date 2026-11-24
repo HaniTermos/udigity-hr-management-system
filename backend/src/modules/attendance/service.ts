@@ -297,7 +297,8 @@ export async function putSettings(ctx: CommandContext, patch: PutSettingsInput) 
     shiftStart: patch.shiftStart ?? cur?.shiftStart,
     // D1 grace (10 min) and the D5 flag hours (6) are approved values, not company inputs.
     graceMinutes: patch.graceMinutes ?? cur?.graceMinutes ?? (await getSetting(ctx.tx, 'attendance.graceMinutes')),
-    verificationMode: patch.verificationMode ?? (cur?.verificationMode === 'ip' ? 'ip' : undefined),
+    verificationMode:
+      patch.verificationMode ?? (cur?.verificationMode === 'ip' || cur?.verificationMode === 'disabled' ? (cur.verificationMode as VerificationMode) : undefined),
     officeIps: patch.officeIps ?? cur?.officeIps ?? (patch.officeHostnames ? [] : undefined),
     officeHostnames: (patch.officeHostnames ?? cur?.officeHostnames ?? []).map((h) => h.trim().toLowerCase()),
     holidays: patch.holidays ?? cur?.holidays,
@@ -312,9 +313,10 @@ export async function putSettings(ctx: CommandContext, patch: PutSettingsInput) 
   if (!input.workingDays || input.workingDays.length === 0) errors.workingDays = ['Choose at least one working day'];
   else if (new Set(input.workingDays).size !== input.workingDays.length) errors.workingDays = ['Each day only once'];
   if (!input.shiftStart) errors.shiftStart = [required];
-  if (!input.verificationMode) errors.verificationMode = ['Office verification uses the office IP/CIDR list'];
-  // The office is either an IP/CIDR list or dynamic-DNS hostnames (or both); never allow-all.
-  if ((!input.officeIps || input.officeIps.length === 0) && input.officeHostnames.length === 0) {
+  if (!input.verificationMode) errors.verificationMode = ['Choose the office check: office network, or off (online team)'];
+  // With the office check on, the office is an IP/CIDR list or dynamic-DNS hostnames (or both). `disabled`
+  // (Owner decision 2026-11-24, online team) needs neither.
+  if (input.verificationMode !== 'disabled' && (!input.officeIps || input.officeIps.length === 0) && input.officeHostnames.length === 0) {
     errors.officeIps = ['Add at least one office public IP / CIDR range or a dynamic DNS hostname'];
   }
   (input.officeIps ?? []).forEach((ip, i) => {
@@ -340,7 +342,7 @@ export async function putSettings(ctx: CommandContext, patch: PutSettingsInput) 
     shiftStart,
     shiftEnd: shiftEndOf(shiftStart), // column kept; informational only (D1: start + 9 h)
     graceMinutes: input.graceMinutes,
-    verificationMode: 'ip',
+    verificationMode: input.verificationMode!,
     officeIps,
     officeHostnames,
     holidays,
@@ -363,7 +365,7 @@ export async function putSettings(ctx: CommandContext, patch: PutSettingsInput) 
     workingDays,
     shiftStart,
     graceMinutes: input.graceMinutes,
-    verificationMode: 'ip',
+    verificationMode: input.verificationMode!,
     officeIps,
     officeHostnames,
     holidays,
@@ -409,6 +411,9 @@ export async function testOfficeCheck(db: Queryable, clientIp: string | null, of
   const invalid = list.filter((e) => !parseIpEntry(e));
   if (invalid.length > 0) throw validationError({ officeIps: ['Not an IP address or CIDR range'] });
   const mode: VerificationMode = 'ip';
+  if (!officeIps && schedule.verificationMode === 'disabled' && schedule.saved) {
+    return { mode: 'disabled' as VerificationMode, result: 'disabled' as const, matches: [] as string[], label: DEMO_LABEL };
+  }
   if (!officeIps && schedule.verificationMode !== 'ip') return { mode, result: 'not_configured' as const, matches: [] as string[], label: DEMO_LABEL };
   if (list.length === 0 && (officeIps || schedule.officeHostnames.length === 0)) return { mode, result: 'not_configured' as const, matches: [] as string[], label: DEMO_LABEL };
   const matches = matchingEntries(clientIp, list);
@@ -616,14 +621,14 @@ export interface OfficePreResolve {
 /** Resolve the saved office hostnames (cached, 2 s cap per host) on the pool, outside any transaction. */
 export async function preResolveOffice(db: Queryable): Promise<OfficePreResolve> {
   const { schedule } = await currentSchedule(db);
-  const hostnames = [...schedule.officeHostnames];
+  const hostnames = schedule.verificationMode === 'ip' ? [...schedule.officeHostnames] : [];
   if (hostnames.length === 0) return { hostnames, ips: [], unresolved: [] };
   return { hostnames, ...(await resolveOfficeHostnames(hostnames)) };
 }
 
 async function officeCheckNow(clientIp: string | null | undefined, s: Schedule, pre?: OfficePreResolve) {
   let dns: { ips: string[]; unresolved: string[] } = { ips: [], unresolved: [] };
-  if (s.officeHostnames.length > 0) {
+  if (s.verificationMode === 'ip' && s.officeHostnames.length > 0) {
     // Use the pre-resolved answer when the saved hostnames are still the same; otherwise (settings changed
     // in between, or no pre-resolution) resolve now.
     const same = pre && pre.hostnames.length === s.officeHostnames.length && pre.hostnames.every((h, i) => h === s.officeHostnames[i]);
@@ -918,7 +923,7 @@ export async function getToday(db: Queryable, principal: Principal) {
       graceMinutes: s.graceMinutes,
     },
     requiredMinutes: REQUIRED_MINUTES,
-    officeCheck: { mode: 'ip', active: configured },
+    officeCheck: { mode: s.verificationMode === 'disabled' ? 'disabled' : 'ip', active: configured },
     remoteExceptionToday: remote ? remoteDto(remote) : null,
     session: sessionDto,
     openSessionFromEarlierDay: earlier ? toSessionDto(earlier, await resolve(earlier), now) : null,

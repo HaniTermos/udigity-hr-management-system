@@ -340,6 +340,26 @@ describe.skipIf(!hasTestDb)('BE1 Increment 3 — attendance (DB)', { timeout: 60
       expect(real.body.session.verification.checkIn.result).toBe('passed');
     });
 
+    it('Owner decision 2026-11-24: office check off (online team) saves without office IPs; check-in/out work from anywhere, recorded as `disabled`', async () => {
+      await putSettings({ verificationMode: 'disabled', officeIps: [] });
+      const settings = (await call(owner, 'get', '/api/attendance/settings')).body;
+      expect(settings).toMatchObject({ configured: true, current: { verificationMode: 'disabled' } });
+      const a = await agentFor('data_entry');
+      expect((await call(a, 'get', '/api/attendance/me/today')).body).toMatchObject({ configured: true, canCheckIn: true, officeCheck: { mode: 'disabled', active: true } });
+      pin(at('09:03'));
+      const inRes = await call(a, 'post', '/api/attendance/check-in', {});
+      expect(inRes.status).toBe(201);
+      expect(inRes.body.session).toMatchObject({ remote: false, verification: { checkIn: { result: 'disabled', mode: 'disabled' } } });
+      pin(at('18:04'));
+      const outRes = await call(a, 'post', '/api/attendance/check-out', { summary: { workCompleted: 'Online day of data entry' } });
+      expect(outRes.status).toBe(200);
+      expect(outRes.body).toMatchObject({ outcome: 'closed', session: { verification: { checkOut: { result: 'disabled' } } } });
+      // Switching back to the office network needs an office IP or hostname again.
+      const back = await call(owner, 'put', '/api/attendance/settings', { ...BASE_SETTINGS, officeIps: [], version: settings.current.versionNo });
+      expect(back.status).toBe(400);
+      expect(back.body.details.officeIps).toBeDefined();
+    });
+
     it('DEC-010: an Owner-granted remote exception lets the employee check in from outside (session `remote`)', async () => {
       await putSettings({ officeIps: ['203.0.113.0/24'] });
       const a = await agentFor('developer');
@@ -628,13 +648,12 @@ describe.skipIf(!hasTestDb)('BE1 Increment 3 — attendance (DB)', { timeout: 60
   // Settings versions (WF-ADMIN-001)
   // ---------------------------------------------------------------------------------------------
   describe('settings versions', () => {
-    it('validation: office IPs required, no location / disabled mode (D2), no shift end (D1), invalid IPs; version conflict', async () => {
+    it('validation: office IPs required, no location mode (D2), no shift end (D1), invalid IPs; version conflict', async () => {
       const cur = (await call(owner, 'get', '/api/attendance/settings')).body;
       const v = cur.current.versionNo;
       const put = (o: object) => call(owner, 'put', '/api/attendance/settings', { ...BASE_SETTINGS, version: v, ...o });
       expect((await put({ officeIps: [] })).body.details.officeIps).toBeDefined();
       expect((await put({ verificationMode: 'geofence' })).body.details.verificationMode).toBeDefined();
-      expect((await put({ verificationMode: 'disabled' })).body.details.verificationMode).toBeDefined();
       expect((await put({ officeIps: ['300.1.1.1'] })).body.details['officeIps.0']).toBeDefined();
       expect((await put({ timezone: 'Mars/Base' })).body.details.timezone).toBeDefined();
       expect((await put({ holidaysConfirmed: false })).body.details.holidaysConfirmed).toBeDefined();
@@ -815,8 +834,8 @@ describe.skipIf(!hasTestDb)('BE1 Increment 3 — attendance (DB)', { timeout: 60
       const refused = await call(owner, 'put', '/api/attendance/settings', { ...withoutConfirmation, version: v });
       expect(refused.status).toBe(400);
       expect(refused.body.details.holidaysConfirmed).toBeDefined();
-      // A stored legacy "disabled" (allow all) mode is Not configured too, never a pass.
-      await query(`UPDATE attendance_settings_versions SET verification_mode = 'disabled', holidays_confirmed = true WHERE version_no = $1`, [v]);
+      // A stored legacy location mode is Not configured too, never a pass.
+      await query(`UPDATE attendance_settings_versions SET verification_mode = 'geofence', holidays_confirmed = true WHERE version_no = $1`, [v]);
       expect((await call(a, 'get', '/api/attendance/me/today')).body).toMatchObject({ configured: false, missing: ['attendance.verificationMode'] });
       expect((await call(a, 'post', '/api/attendance/check-in', {})).body.details.reason).toBe('POLICY_NOT_CONFIGURED');
       await putSettings();

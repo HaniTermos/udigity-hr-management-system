@@ -154,7 +154,8 @@ export interface AttendanceSettingsPut {
   workingDays?: WeekdayCode[];
   shiftStart?: string;
   graceMinutes?: number;
-  verificationMode?: 'ip';
+  /** 'disabled' = no office check (online team, Owner decision 2026-11-24). */
+  verificationMode?: 'ip' | 'disabled';
   officeIps?: string[];
   /** Dynamic-DNS names of the office router (no static IP); max 5. */
   officeHostnames?: string[];

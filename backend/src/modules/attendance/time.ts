@@ -15,10 +15,12 @@ export type Weekday = (typeof WEEKDAYS)[number];
 export const REQUIRED_MINUTES = 540;
 
 /**
- * D2: office verification is the IP/CIDR allowlist only. `disabled` (allow all) and the location modes
- * are not accepted; a stored legacy value counts as "Not configured".
+ * D2: office verification is the IP/CIDR allowlist (`ip`). Owner decision 2026-11-24: while the team works
+ * online with no office, the Owner may save `disabled` (no office check; each check-in/out is recorded with
+ * the result `disabled`, "Office check is off"). The location modes are not accepted; a stored legacy value
+ * counts as "Not configured".
  */
-export const VERIFICATION_MODES = ['ip'] as const;
+export const VERIFICATION_MODES = ['ip', 'disabled'] as const;
 export type VerificationMode = (typeof VERIFICATION_MODES)[number];
 
 /** D6: "Work completed" needs at least this many non-whitespace characters (not switchable off). */
@@ -42,7 +44,7 @@ export interface Schedule {
   workingDays: string[];
   shiftStart: string;
   graceMinutes: number;
-  /** Stored value; anything but 'ip' (legacy rows) is "Not configured". */
+  /** Stored value; anything but 'ip' / 'disabled' (legacy rows) is "Not configured". */
   verificationMode: string;
   officeIps: string[];
   /** Owner decision 2026-10-29: dynamic-DNS names of the office router (resolved by officeDns.ts). */
@@ -258,7 +260,7 @@ export function matchingEntries(clientIp: string | null | undefined, allowlist: 
   return out;
 }
 
-export type CheckResult = 'passed' | 'failed' | 'not_configured';
+export type CheckResult = 'passed' | 'failed' | 'disabled' | 'not_configured';
 
 /**
  * Settings that are still "Not configured" (AC-SET-001; D1 "do not activate enforcement using assumed
@@ -271,8 +273,8 @@ export function missingSettings(s: Schedule): string[] {
   if (!s.timezone) missing.push('company.timezone');
   if (s.workingDays.length === 0) missing.push('attendance.workingDays');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.shiftStart)) missing.push('attendance.shiftStart');
-  if (s.verificationMode !== 'ip') missing.push('attendance.verificationMode');
-  else if (s.officeIps.length === 0 && s.officeHostnames.length === 0) missing.push('attendance.officeIps');
+  if (s.verificationMode !== 'ip' && s.verificationMode !== 'disabled') missing.push('attendance.verificationMode');
+  else if (s.verificationMode === 'ip' && s.officeIps.length === 0 && s.officeHostnames.length === 0) missing.push('attendance.officeIps');
   if (!s.holidaysConfirmed) missing.push('attendance.holidays');
   return missing;
 }
@@ -287,5 +289,6 @@ export function officeCheck(
   resolvedIps: readonly string[] = []
 ): { result: CheckResult; mode: VerificationMode } {
   if (missingSettings(s).length > 0) return { result: 'not_configured', mode: 'ip' };
+  if (s.verificationMode === 'disabled') return { result: 'disabled', mode: 'disabled' };
   return { result: matchingEntries(clientIp, [...s.officeIps, ...resolvedIps]).length > 0 ? 'passed' : 'failed', mode: 'ip' };
 }

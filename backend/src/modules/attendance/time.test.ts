@@ -144,11 +144,13 @@ describe('office IP check (DEC-009) and spoofing inputs', () => {
     // A header-style list containing an office IP never matches.
     expect(matchingEntries('203.0.113.5, 192.0.2.1', BEIRUT.officeIps)).toEqual([]);
   });
-  it('mode results: passed / failed / not_configured; retired modes never pass (D2)', () => {
+  it('mode results: passed / failed / disabled / not_configured; location modes never pass (D2)', () => {
     expect(officeCheck('203.0.113.5', BEIRUT).result).toBe('passed');
     expect(officeCheck('192.0.2.1', BEIRUT).result).toBe('failed');
-    // A stored legacy `disabled` (allow all) or location mode is Not configured, never a pass.
-    expect(officeCheck('203.0.113.5', { ...BEIRUT, verificationMode: 'disabled' }).result).toBe('not_configured');
+    // Owner decision 2026-11-24: `disabled` (online team) is its own result, never labelled a pass; no office list needed.
+    expect(officeCheck('192.0.2.1', { ...BEIRUT, verificationMode: 'disabled', officeIps: [] })).toEqual({ result: 'disabled', mode: 'disabled' });
+    expect(officeCheck('192.0.2.1', { ...BEIRUT, verificationMode: 'disabled', saved: false }).result).toBe('not_configured');
+    // A location mode is Not configured, never a pass.
     expect(officeCheck('203.0.113.5', { ...BEIRUT, verificationMode: 'geofence' }).result).toBe('not_configured');
     expect(officeCheck('192.0.2.1', { ...BEIRUT, officeIps: [] }).result).toBe('not_configured');
     expect(officeCheck('192.0.2.1', { ...BEIRUT, timezone: '' }).result).toBe('not_configured');
@@ -159,6 +161,7 @@ describe('office IP check (DEC-009) and spoofing inputs', () => {
     expect(missingSettings({ ...BEIRUT, saved: false })).toEqual(['attendance.settings']);
     expect(missingSettings({ ...BEIRUT, holidaysConfirmed: false, workingDays: [] })).toEqual(['attendance.workingDays', 'attendance.holidays']);
     expect(missingSettings({ ...BEIRUT, verificationMode: 'ipOrLocation' })).toEqual(['attendance.verificationMode']);
+    expect(missingSettings({ ...BEIRUT, verificationMode: 'disabled', officeIps: [] })).toEqual([]);
   });
 });
 

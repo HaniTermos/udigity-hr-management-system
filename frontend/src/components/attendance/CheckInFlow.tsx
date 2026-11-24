@@ -195,7 +195,9 @@ export function CheckInBody({
         <CardInset className="space-y-1">
           <p className="text-sm font-medium text-text-primary">Office verification</p>
           <p className="text-[13px] leading-[18px] text-text-secondary">
-            {today?.officeCheck.active
+            {today?.officeCheck.active && today.officeCheck.mode === 'disabled'
+              ? 'The office check is off: you can check in from anywhere.'
+              : today?.officeCheck.active
               ? 'We check that you are at the office when you check in.'
               : 'Attendance is not set up yet. Check-in opens once the Owner saves the attendance settings.'}
           </p>

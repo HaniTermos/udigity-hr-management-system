@@ -9,5 +9,6 @@ const LABELS: Record<string, string> = {
 
 export function verificationModeLabel(mode: string | null | undefined): string {
   if (!mode) return 'Mode not recorded';
+  if (mode === 'disabled') return 'Office check off';
   return `Checked by ${LABELS[mode] ?? mode.replace(/_/g, ' ')}`;
 }

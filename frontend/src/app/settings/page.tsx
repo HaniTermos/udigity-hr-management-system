@@ -170,6 +170,8 @@ function AttendanceForm({
   const [timezone, setTimezone] = useState(c.timezone ?? '');
   const [officeIps, setOfficeIps] = useState((c.officeIps ?? []).join(', '));
   const [officeHostnames, setOfficeHostnames] = useState((c.officeHostnames ?? []).join(', '));
+  // Owner decision 2026-11-24: an online team (no office) can switch the office check off.
+  const [officeCheckOff, setOfficeCheckOff] = useState(c.verificationMode === 'disabled');
   // D1: the Owner states the holiday list (possibly empty) and confirms it; nothing is assumed.
   const [holidays, setHolidays] = useState((c.holidays ?? []).join(', '));
   const [holidaysConfirmed, setHolidaysConfirmed] = useState(Boolean(c.holidaysConfirmed));
@@ -179,7 +181,7 @@ function AttendanceForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const formSnapshot = JSON.stringify([workingDays, shiftStart, graceMinutes, timezone, officeIps, officeHostnames, holidays, holidaysConfirmed, breakMinutes, maxBreaks]);
+  const formSnapshot = JSON.stringify([workingDays, shiftStart, graceMinutes, timezone, officeIps, officeHostnames, officeCheckOff, holidays, holidaysConfirmed, breakMinutes, maxBreaks]);
   const [initialSnapshot] = useState(formSnapshot);
   useUnsavedGuard(formSnapshot !== initialSnapshot && !saving);
 
@@ -196,7 +198,7 @@ function AttendanceForm({
   if (!timezone) problems.push('Choose the company timezone.');
   const ips = officeIps.split(',').map((s) => s.trim()).filter(Boolean);
   const hosts = officeHostnames.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (ips.length === 0 && hosts.length === 0) problems.push('Add an office public IP / CIDR range or the dynamic DNS name of the office router.');
+  if (!officeCheckOff && ips.length === 0 && hosts.length === 0) problems.push('Add an office public IP / CIDR range or the dynamic DNS name of the office router.');
   if (hosts.length > 5) problems.push('At most 5 office hostnames.');
   const holidayList = holidays.split(',').map((s) => s.trim()).filter(Boolean);
   if (holidayList.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) problems.push('Write holidays as YYYY-MM-DD, separated by commas.');
@@ -220,7 +222,7 @@ function AttendanceForm({
         workingDays,
         shiftStart,
         graceMinutes: grace,
-        verificationMode: 'ip',
+        verificationMode: officeCheckOff ? 'disabled' : 'ip',
         officeIps: ips,
         officeHostnames: hosts,
         holidays: holidayList,
@@ -322,9 +324,18 @@ function AttendanceForm({
           <h2 className="text-base font-semibold text-text-primary flex flex-wrap items-center gap-2">
             Office verification
           </h2>
-          <p className="text-xs text-text-secondary mt-1">Check-in and check-out require the office network (its public IP). Remote work needs an exception per employee.</p>
+          <p className="text-xs text-text-secondary mt-1">
+            {officeCheckOff
+              ? 'The office check is off: everyone can check in and out from anywhere. Records show “Office check is off”.'
+              : 'Check-in and check-out require the office network (its public IP). Remote work needs an exception per employee.'}
+          </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Checkbox
+          label="No office check — the team works online (no office yet)"
+          checked={officeCheckOff}
+          onChange={(e) => setOfficeCheckOff(e.target.checked)}
+        />
+        <div className={officeCheckOff ? 'hidden' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
           <Input
             label="Office IP addresses (comma-separated)"
             value={officeIps}
