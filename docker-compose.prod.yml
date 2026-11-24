@@ -251,6 +251,9 @@ services:
     build:
       context: .
       dockerfile: devops/backup.Dockerfile
+      args:
+        # Set by deploy.sh to the build date: refreshes the image's Alpine security updates at least daily.
+        APK_REFRESH: ${UDIGITY_APK_REFRESH:-0}
     image: udigity-backup:${UDIGITY_TAG:?UDIGITY_TAG is not set - run devops/scripts/deploy.sh or write UDIGITY_TAG=gitsha into the .env file}
     restart: unless-stopped
     env_file: ${UDIGITY_ENV_DIR:-devops/env}/backup.env

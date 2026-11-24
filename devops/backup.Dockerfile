@@ -7,7 +7,10 @@ FROM postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6
 # image never uses it (USER postgres, own entrypoint), so it is removed.
 # 2026-11-16 (Trivy): the pinned base carries krb5 / libxslt with fixed releases available; `apk upgrade` applies the
 # Alpine security updates of the same release (PostgreSQL major unchanged, so pg_dump still matches the db service).
-RUN apk upgrade --no-cache \
+# 2026-11-24: deploy.sh passes the date, so a deploy on a new day re-runs the upgrade instead of reusing a cached layer
+# that no longer has the latest fixes (libxml2 CVE-2026-86144 stayed in a week-old cached layer).
+ARG APK_REFRESH=0
+RUN echo "apk refresh ${APK_REFRESH}" && apk upgrade --no-cache \
  && apk add --no-cache age bash tzdata \
  && install -d -o postgres -g postgres -m 700 /backups /wal \
  && rm -f /usr/local/bin/gosu

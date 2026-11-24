@@ -65,6 +65,8 @@ if [ -n "$(current_tag)" ] && [ -n "$("${DC[@]}" ps -q backup 2>/dev/null)" ]; t
   [ "$(current_tag)" = "$TAG" ] || current_tag > "$ROOT/.previous-tag"
 fi
 export UDIGITY_TAG="$TAG"
+# Re-run the backup image's `apk upgrade` on every new day (a cached layer kept old, since-fixed CVEs; 2026-11-24).
+export UDIGITY_APK_REFRESH="$(date -u +%F)"
 echo "== build $TAG =="; "${DC[@]}" build
 echo "== pre-deploy gate (images) =="; devops/scripts/predeploy-gate.sh images || { echo "image scan failed: the new images are built but NOT started (the running stack is untouched)" >&2; exit 1; }
 echo "== db + migrate =="
