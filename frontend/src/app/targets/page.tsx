@@ -407,7 +407,7 @@ export default function TargetsPage() {
                             </span>
                           )}
                           <span>
-                            Created by {item.createdBy ?? (item.sourceType === 'recurring_rule' || !item.createdById ? 'Automation' : 'Unknown')}
+                            Created by {item.createdBy ?? (item.sourceType === 'recurring_rule' ? 'Automation' : 'not recorded')}
                             {item.createdAt ? ` · ${time.formatDate(item.createdAt.slice(0, 10))}` : ''}
                           </span>
                         </div>
@@ -469,7 +469,7 @@ export default function TargetsPage() {
                       </div>
                       {note && <div className="text-[11px] text-text-muted mt-0.5">{note}</div>}
                       <div className="text-[11px] text-text-muted mt-0.5">
-                        Created by {t.createdBy ?? 'Automation'}
+                        Created by {t.createdBy ?? 'Automation or not recorded'}
                         {t.createdAt ? ` · ${time.formatDate(t.createdAt.slice(0, 10))}` : ''}
                       </div>
                     </div>
