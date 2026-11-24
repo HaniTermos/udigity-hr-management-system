@@ -72,6 +72,7 @@ export function FollowUpRow({
         <div className="text-sm font-medium text-text-primary">{f.businessName}</div>
         <p className="text-[13px] leading-[18px] text-text-muted">
           {f.purpose ?? 'No purpose recorded'} · {f.responsibleName}
+          {f.createdByName ? ` · Created by ${f.createdByName}${f.createdAt ? ` · ${fmt.weekdayTime(f.createdAt)}` : ''}` : ''}
         </p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <Badge tone={s.tone}>{s.label}</Badge>

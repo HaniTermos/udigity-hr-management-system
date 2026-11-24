@@ -125,7 +125,7 @@ export async function followUpDtos(db: Queryable, rows: FollowUpRow[]): Promise<
   const overdueMinutes = await getSetting(db, 'followUps.overdueMinutes');
   // Sequential: `db` may be a transaction client (one query at a time).
   const biz = await businessInfo(db, rows.map((r) => r.business_id));
-  const people = await employees(db, rows.map((r) => r.responsible_id));
+  const people = await employees(db, [...rows.map((r) => r.responsible_id), ...rows.map((r) => r.created_by)]);
   return rows.map((r) => {
     const open = r.state === 'scheduled';
     const at = r.scheduled_for.getTime();
@@ -146,6 +146,10 @@ export async function followUpDtos(db: Queryable, rows: FollowUpRow[]): Promise<
       cancelledAt: iso(r.cancelled_at),
       cancelReason: r.cancel_reason,
       cancelSource: r.cancel_source,
+      // 2026-11-24 "Created by" column.
+      createdById: r.created_by,
+      createdByName: people.get(r.created_by)?.name ?? null,
+      createdAt: iso(r.created_at ?? null),
       version: r.version,
     };
   });

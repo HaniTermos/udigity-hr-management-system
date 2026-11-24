@@ -147,6 +147,7 @@ export function ProjectsList() {
                 <TH>Project</TH>
                 <TH>Project status</TH>
                 <TH>Developer</TH>
+                <TH>Created by</TH>
                 <TH>Target date</TH>
                 <TH align="right">Tasks</TH>
                 <TH>Conditions</TH>
@@ -267,6 +268,7 @@ function ProjectTableRow({ p }: { p: Project }) {
       <TD>
         <PersonCell name={p.developers.length ? p.developers.map((d) => d.fullName).join(', ') : null} />
       </TD>
+      <TD meta={fmtDate(p.createdAt)}>{p.provisionedBy === 'auto' ? 'Automatic' : (p.createdByName ?? '—')}</TD>
       <TD>{fmtDate(p.targetDate)}</TD>
       <TD numeric>
         {done} of {p.taskCounts.total} done

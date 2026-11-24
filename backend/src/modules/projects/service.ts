@@ -168,7 +168,7 @@ async function toProjectDtos(db: Queryable, viewer: Principal, rows: ProjectRow[
     () => getDealSummaries(db, rows.map((r) => r.deal_id)),
     () => businessNames(db, rows.map((r) => r.business_id)),
   ]);
-  const names = await employeeNames(db, [...devs.values()].flat());
+  const names = await employeeNames(db, [...[...devs.values()].flat(), ...rows.map((r) => r.provisioned_by_id).filter((x): x is string => Boolean(x))]);
   const now = today();
   return rows.map((r) => {
     const developerIds = devs.get(r.id) ?? [];
@@ -194,6 +194,8 @@ async function toProjectDtos(db: Queryable, viewer: Principal, rows: ProjectRow[
       cancelReason: r.cancel_reason,
       cancelledAt: iso(r.cancelled_at),
       provisionedBy: r.provisioned_by,
+      // 2026-11-24 "Created by": the person who created it by hand, null when created automatically at closure.
+      createdByName: r.provisioned_by === 'manual' && r.provisioned_by_id ? names.get(r.provisioned_by_id) ?? null : null,
       developers: developerIds.map((id) => ({ id, fullName: names.get(id) ?? '' })),
       assignedToMe: developerIds.includes(viewer.employeeId),
       deliveryOverdue: Boolean(r.target_date && r.target_date < now && r.status !== 'delivered' && !final),

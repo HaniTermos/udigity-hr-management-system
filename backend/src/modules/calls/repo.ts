@@ -174,11 +174,12 @@ export interface FollowUpRow {
   cancelled_at: Date | null;
   cancel_reason: string | null;
   cancel_source: 'user' | 'reassignment' | 'outcome_rejected' | null;
+  created_at?: Date | null;
   version: number;
 }
 
 const FU_COLS = `id, business_id, responsible_id, scheduled_for, purpose, state, created_by, created_by_attempt_id,
-  completed_by_attempt_id, completed_at, completion_note, cancelled_at, cancel_reason, cancel_source, version`;
+  completed_by_attempt_id, completed_at, completion_note, cancelled_at, cancel_reason, cancel_source, version, created_at`;
 
 export async function findFollowUp(db: Queryable, id: string, forUpdate = false): Promise<FollowUpRow | null> {
   const { rows } = await db.query<FollowUpRow>(`SELECT ${FU_COLS} FROM follow_ups WHERE id = $1 ${forUpdate ? 'FOR UPDATE' : ''}`, [id]);

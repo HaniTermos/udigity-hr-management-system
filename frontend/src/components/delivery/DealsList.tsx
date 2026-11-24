@@ -195,6 +195,7 @@ export function DealsList() {
                 <TH>Deal</TH>
                 <TH>Stage</TH>
                 <TH>Developer</TH>
+                <TH>Accepted by</TH>
                 <TH>{tab === 'closed' ? 'Closed on' : 'Created on'}</TH>
                 <TH>Project status</TH>
                 <TH>For you</TH>
@@ -266,6 +267,7 @@ function DealTableRow({ deal, mine }: { deal: DealListItem; mine: boolean }) {
       <TD>
         <PersonCell name={deal.assignedDeveloperName} />
       </TD>
+      <TD>{deal.acceptedByName ?? '—'}</TD>
       <TD>{fmtDate(deal.closedAt ?? deal.createdAt)}</TD>
       <TD>
         <ProjectCell deal={deal} />

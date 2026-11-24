@@ -17,6 +17,8 @@ interface TargetDbRow {
   start_date: string;
   end_date: string;
   territory: string | null;
+  created_by?: string | null;
+  created_by_name?: string | null;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -32,6 +34,8 @@ interface WorkItemDbRow {
   due_date: Date | null;
   source_type: string | null;
   source_id: string | null;
+  created_by?: string | null;
+  created_by_name?: string | null;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -60,6 +64,8 @@ function mapTarget(r: TargetDbRow): TargetDto {
     startDate: dateKey(r.start_date),
     endDate: dateKey(r.end_date),
     territory: r.territory,
+    createdById: r.created_by ?? null,
+    createdBy: r.created_by_name ?? null,
     version: r.version,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
@@ -77,18 +83,20 @@ function mapWorkItem(r: WorkItemDbRow): WorkItemDto {
     dueDate: r.due_date ? r.due_date.toISOString() : null,
     sourceType: r.source_type,
     sourceId: r.source_id,
+    createdById: r.created_by ?? null,
+    createdBy: r.created_by_name ?? null,
     version: r.version,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
   };
 }
 
-export async function insertTarget(db: Queryable, input: CreateTargetInput & { endDate: string }): Promise<TargetDto> {
+export async function insertTarget(db: Queryable, input: CreateTargetInput & { endDate: string }, createdBy: string | null = null): Promise<TargetDto> {
   const { rows } = await db.query<TargetDbRow>(
     `INSERT INTO targets
-       (employee_id, metric, period, target_value, current_value, start_date, end_date, territory)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     RETURNING *`,
+       (employee_id, metric, period, target_value, current_value, start_date, end_date, territory, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING *, (SELECT cb.full_name FROM employees cb WHERE cb.id = $9) AS created_by_name`,
     [
       input.employeeId,
       input.metric,
@@ -98,6 +106,7 @@ export async function insertTarget(db: Queryable, input: CreateTargetInput & { e
       input.startDate,
       input.endDate,
       input.territory ?? null,
+      createdBy,
     ]
   );
   return mapTarget(rows[0]);
@@ -105,7 +114,7 @@ export async function insertTarget(db: Queryable, input: CreateTargetInput & { e
 
 export async function getTargetById(db: Queryable, id: string): Promise<TargetDto | null> {
   const { rows } = await db.query<TargetDbRow>(
-    `SELECT t.*, e.full_name AS employee_name
+    `SELECT t.*, e.full_name AS employee_name, (SELECT cb.full_name FROM employees cb WHERE cb.id = t.created_by) AS created_by_name
        FROM targets t
        LEFT JOIN employees e ON e.id = t.employee_id
       WHERE t.id = $1`,
@@ -132,7 +141,7 @@ export async function updateTarget(
             version = version + 1,
             updated_at = CURRENT_TIMESTAMP
       WHERE id = $1 AND version = $2
-      RETURNING *`,
+      RETURNING *, (SELECT cb.full_name FROM employees cb WHERE cb.id = targets.created_by) AS created_by_name`,
     [
       id,
       input.version,
@@ -200,7 +209,7 @@ export async function listTargets(
   params.push(limit, offset);
 
   const { rows } = await db.query<TargetDbRow>(
-    `SELECT t.*, e.full_name AS employee_name
+    `SELECT t.*, e.full_name AS employee_name, (SELECT cb.full_name FROM employees cb WHERE cb.id = t.created_by) AS created_by_name
        FROM targets t
        LEFT JOIN employees e ON e.id = t.employee_id
       ${whereClause}
@@ -215,7 +224,7 @@ export async function listTargets(
 /** Targets whose period contains `date` (YYYY-MM-DD, company timezone); dashboard summary. */
 export async function listActiveTargets(db: Queryable, date: string, limit = 20): Promise<TargetDto[]> {
   const { rows } = await db.query<TargetDbRow>(
-    `SELECT t.*, e.full_name AS employee_name
+    `SELECT t.*, e.full_name AS employee_name, (SELECT cb.full_name FROM employees cb WHERE cb.id = t.created_by) AS created_by_name
        FROM targets t
        LEFT JOIN employees e ON e.id = t.employee_id
       WHERE t.start_date <= $1::date AND t.end_date >= $1::date AND t.archived_at IS NULL
@@ -226,12 +235,12 @@ export async function listActiveTargets(db: Queryable, date: string, limit = 20)
   return rows.map(mapTarget);
 }
 
-export async function insertWorkItem(db: Queryable, input: CreateWorkItemInput): Promise<WorkItemDto> {
+export async function insertWorkItem(db: Queryable, input: CreateWorkItemInput, createdBy: string | null = null): Promise<WorkItemDto> {
   const { rows } = await db.query<WorkItemDbRow>(
     `INSERT INTO work_items
-       (assignee_id, title, description, due_date, source_type, source_id)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING *`,
+       (assignee_id, title, description, due_date, source_type, source_id, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING *, (SELECT cb.full_name FROM employees cb WHERE cb.id = $7) AS created_by_name`,
     [
       input.assigneeId,
       input.title,
@@ -239,6 +248,7 @@ export async function insertWorkItem(db: Queryable, input: CreateWorkItemInput):
       input.dueDate ?? null,
       input.sourceType ?? null,
       input.sourceId ?? null,
+      createdBy,
     ]
   );
   return mapWorkItem(rows[0]);
@@ -246,7 +256,7 @@ export async function insertWorkItem(db: Queryable, input: CreateWorkItemInput):
 
 export async function getWorkItemById(db: Queryable, id: string): Promise<WorkItemDto | null> {
   const { rows } = await db.query<WorkItemDbRow>(
-    `SELECT w.*, e.full_name AS assignee_name
+    `SELECT w.*, e.full_name AS assignee_name, (SELECT cb.full_name FROM employees cb WHERE cb.id = w.created_by) AS created_by_name
        FROM work_items w
        LEFT JOIN employees e ON e.id = w.assignee_id
       WHERE w.id = $1`,
@@ -284,7 +294,7 @@ export async function updateWorkItem(
             version = version + 1,
             updated_at = CURRENT_TIMESTAMP
       WHERE id = $1 AND version = $2
-      RETURNING *`,
+      RETURNING *, (SELECT cb.full_name FROM employees cb WHERE cb.id = work_items.created_by) AS created_by_name`,
     [
       id,
       input.version,
@@ -336,7 +346,7 @@ export async function listWorkItems(
   params.push(limit, offset);
 
   const { rows } = await db.query<WorkItemDbRow>(
-    `SELECT w.*, e.full_name AS assignee_name
+    `SELECT w.*, e.full_name AS assignee_name, (SELECT cb.full_name FROM employees cb WHERE cb.id = w.created_by) AS created_by_name
        FROM work_items w
        LEFT JOIN employees e ON e.id = w.assignee_id
       ${whereClause}

@@ -406,6 +406,10 @@ export default function TargetsPage() {
                               Due {time.formatDate(item.dueDate)}
                             </span>
                           )}
+                          <span>
+                            Created by {item.createdBy ?? (item.sourceType === 'recurring_rule' || !item.createdById ? 'Automation' : 'Unknown')}
+                            {item.createdAt ? ` · ${time.formatDate(item.createdAt.slice(0, 10))}` : ''}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -464,6 +468,10 @@ export default function TargetsPage() {
                         {t.currentValue ?? '—'} of {t.targetValue}
                       </div>
                       {note && <div className="text-[11px] text-text-muted mt-0.5">{note}</div>}
+                      <div className="text-[11px] text-text-muted mt-0.5">
+                        Created by {t.createdBy ?? 'Automation'}
+                        {t.createdAt ? ` · ${time.formatDate(t.createdAt.slice(0, 10))}` : ''}
+                      </div>
                     </div>
                     </div>
                     <div className="flex items-center gap-3">

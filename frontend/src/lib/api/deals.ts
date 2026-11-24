@@ -48,6 +48,8 @@ export type ClosureMode = 'ownerVerify' | 'direct';
 export interface DealListItem {
   id: Id;
   code: string;
+  /** Agent who logged the Accepted call. */
+  acceptedByName?: string | null;
   version: number;
   businessId: Id;
   businessName: string | null;

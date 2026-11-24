@@ -241,6 +241,8 @@ export interface ProjectDto {
   cancelReason: string | null;
   cancelledAt: string | null;
   provisionedBy: 'auto' | 'manual';
+  /** Person who created the project by hand; null when it was created automatically at closure. */
+  createdByName?: string | null;
   developers: { id: string; fullName: string }[];
   assignedToMe: boolean;
   /** Derived: target date passed and not delivered/completed. */

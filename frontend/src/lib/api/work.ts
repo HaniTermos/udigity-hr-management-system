@@ -41,6 +41,9 @@ export interface TargetItem {
   id: string;
   employeeId: string;
   employeeName?: string;
+  /** Who set it (null = an automatic rule, or unknown for old rows). */
+  createdById?: string | null;
+  createdBy?: string | null;
   metric: string;
   period: 'daily' | 'weekly' | 'monthly' | 'quarterly';
   targetValue: number;
@@ -59,6 +62,8 @@ export interface WorkItem {
   id: string;
   assigneeId: string;
   assigneeName?: string;
+  createdById?: string | null;
+  createdBy?: string | null;
   title: string;
   description: string | null;
   status: 'open' | 'in_progress' | 'completed' | 'cancelled';

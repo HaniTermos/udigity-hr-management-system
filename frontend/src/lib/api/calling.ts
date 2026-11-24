@@ -86,6 +86,9 @@ export interface FollowUpDto {
   businessName: string;
   responsibleId: string;
   responsibleName: string;
+  createdById?: string;
+  createdByName?: string | null;
+  createdAt?: string | null;
   scheduledFor: string;
   purpose: string | null;
   state: FollowUpState;

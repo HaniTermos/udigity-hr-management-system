@@ -76,7 +76,7 @@ export async function createTargetIn(ctx: CommandContext, input: CreateTargetInp
     if (clash) {
       throw new HttpError(409, 'CONFLICT_DUPLICATE', 'This employee already has a target for this measure and period', { existingTargetId: clash });
     }
-    const created = await repo.insertTarget(ctx.tx, { ...input, endDate });
+    const created = await repo.insertTarget(ctx.tx, { ...input, endDate }, ctx.actor.kind === 'employee' ? ctx.actor.employeeId : null);
     const [target] = await withProgress(ctx.tx, [created], pctx);
     await audit(ctx, {
       eventName: 'target.assigned',
@@ -218,7 +218,7 @@ export async function createWorkItem(req: Request, input: CreateWorkItemInput): 
 
 /** Same as POST /api/work-items inside a given command (also used by recurring rules, system actor). */
 export async function createWorkItemIn(ctx: CommandContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
-  const item = await repo.insertWorkItem(ctx.tx, input);
+  const item = await repo.insertWorkItem(ctx.tx, input, ctx.actor.kind === 'employee' ? ctx.actor.employeeId : null);
   // R2-03: audit in the same transaction (placeholder name, G2).
   await audit(ctx, { eventName: 'work_item.created', entityType: 'work_item', entityId: item.id, after: workItemAuditFields(item) });
   return item;

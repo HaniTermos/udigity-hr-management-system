@@ -276,6 +276,8 @@ export interface DealDto {
 export interface DealListItemDto {
   id: string;
   code: string;
+  /** Name of the agent who logged the Accepted call (2026-11-24 "Accepted by" column). */
+  acceptedByName?: string | null;
   version: number;
   businessId: string;
   businessName: string | null;

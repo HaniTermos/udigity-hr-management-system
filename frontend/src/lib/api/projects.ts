@@ -84,6 +84,8 @@ export interface Project {
   deliveredAt: IsoDateTime | null;
   completedAt: IsoDateTime | null;
   provisionedBy: 'auto' | 'manual';
+  /** Person who created it by hand; null when created automatically at closure. */
+  createdByName?: string | null;
   developers: { id: Id; fullName: string }[];
   assignedToMe: boolean;
   /** Derived: target date passed and not delivered. */

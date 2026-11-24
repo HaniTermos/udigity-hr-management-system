@@ -349,7 +349,7 @@ export async function listDeals(db: Queryable, p: Principal, q: DealListQuery): 
     pageClause(q, params)
   );
   const [names, biz, info] = await inSequence([
-    () => employeeNames(db, rows.map((r) => r.assigned_developer_id)),
+    () => employeeNames(db, [...rows.map((r) => r.assigned_developer_id), ...rows.map((r) => r.accepted_by_id)]),
     () => businessNames(db, rows.map((r) => r.business_id)),
     () => projectInfo(db, rows.map((r) => r.id)),
   ]);
@@ -361,6 +361,8 @@ export async function listDeals(db: Queryable, p: Principal, q: DealListQuery): 
     businessName: biz.get(r.business_id) ?? null,
     stage: r.stage,
     acceptedById: r.accepted_by_id,
+    // 2026-11-24 "Accepted by" column: the agent who logged the Accepted call (the deal's creator).
+    acceptedByName: names.get(r.accepted_by_id) ?? null,
     assignedDeveloperId: r.assigned_developer_id,
     assignedDeveloperName: r.assigned_developer_id ? names.get(r.assigned_developer_id) ?? null : null,
     signatureDate: r.signature_date,

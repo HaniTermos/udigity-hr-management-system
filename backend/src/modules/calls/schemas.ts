@@ -302,6 +302,10 @@ export interface FollowUpDto {
   cancelledAt: string | null;
   cancelReason: string | null;
   cancelSource: 'user' | 'reassignment' | 'outcome_rejected' | null;
+  /** Who scheduled it (2026-11-24 "Created by" column). */
+  createdById?: string;
+  createdByName?: string | null;
+  createdAt?: string | null;
   version: number;
 }
 

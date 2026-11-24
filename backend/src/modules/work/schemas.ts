@@ -113,6 +113,9 @@ export interface TargetDto {
   startDate: string;
   endDate: string;
   territory: string | null;
+  /** Who set the target (null = an automatic rule, or unknown for old rows). */
+  createdById?: string | null;
+  createdBy?: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -128,6 +131,9 @@ export interface WorkItemDto {
   dueDate: string | null;
   sourceType: string | null;
   sourceId: string | null;
+  /** Who created the item (null = an automatic rule, or unknown for old rows). */
+  createdById?: string | null;
+  createdBy?: string | null;
   version: number;
   createdAt: string;
   // --- FX-BE-C4: My Day work-list fields (additive, filled on GET /api/work-items) ---------------
