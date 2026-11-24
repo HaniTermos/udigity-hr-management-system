@@ -41,6 +41,7 @@ import type { MeetingDto, MeetingStatus } from './schemas.js';
 import { findOpenForBusiness } from '../deals/repo.js';
 import { OPEN_DEAL_STAGES as DEAL_OPEN_STAGES } from '../deals/schemas.js';
 import { holdsRoleSql } from '../../shared/roleSql.js';
+import { refreshAccessSettings } from '../access/schemas.js';
 
 /** D16: every open deal stage (incl. meeting scheduled / proposal sent), from the deals stage list. */
 const OPEN_DEAL_STAGES = new Set<string>(DEAL_OPEN_STAGES);
@@ -216,6 +217,33 @@ export interface MeetingListQuery {
  * the Developer confinement (DEC-005 / OI-27) is applied on the deal summaries afterwards, so the
  * response never holds a meeting of a deal the caller may not read.
  */
+/**
+ * GET /api/meetings/targets (2026-11-24): open deals the caller may schedule on, for the schedule drawer.
+ * Same rule as createMeeting — the deal's business passes `meeting.create` for this caller (scope filter on the deal
+ * type), plus mayAct (a Developer only on the deal assigned to them). Deal fields beyond id/code/stage are not
+ * returned, so Call Center (no `deal.read`, D15) learns nothing it could not see on the business.
+ */
+export async function listMeetingTargets(
+  db: Queryable,
+  p: Principal
+): Promise<{ items: { dealId: string; code: string; stage: string; businessId: string; businessName: string }[]; total: number }> {
+  await refreshAccessSettings(db);
+  const params = new SqlParams();
+  const stages = params.add([...OPEN_DEAL_STAGES]);
+  const scope = access.scopeFilter(p, 'meeting.create', 'deal', { alias: 'd', params, idColumn: 'business_id' });
+  const { rows } = await db.query<{ id: string; code: string; stage: string; business_id: string; business_name: string; assigned_developer_id: string | null }>(
+    `SELECT d.id, d.code, d.stage, d.business_id, b.name AS business_name, d.assigned_developer_id
+       FROM deals d JOIN businesses b ON b.id = d.business_id
+      WHERE d.stage = ANY(${stages}::text[]) AND b.archived_at IS NULL AND ${scope}
+      ORDER BY b.name, d.code LIMIT 500`,
+    params.values
+  );
+  const items = rows
+    .filter((r) => mayAct(p, { assignedDeveloperId: r.assigned_developer_id }))
+    .map((r) => ({ dealId: r.id, code: r.code, stage: r.stage, businessId: r.business_id, businessName: r.business_name }));
+  return { items, total: items.length };
+}
+
 export async function listMeetings(db: Queryable, p: Principal, q: MeetingListQuery): Promise<{ items: MeetingDto[] }> {
   const now = new Date();
   const params = new SqlParams();

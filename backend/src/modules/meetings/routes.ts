@@ -49,6 +49,17 @@ router.get('/', authenticate, requireAction('meeting.read'), async (req, res, ne
  * lists the active Developers (scheduling one assigns them, as GET /api/deals/developers already shows).
  * Response shape unchanged: `{ items: [{ id, fullName, role }], total }`.
  */
+// GET /api/meetings/targets — the open deals the caller may schedule a meeting on, by business name (2026-11-24).
+// The schedule drawer used GET /api/deals, which Call Center may not read (D15), so its list was always empty.
+// Same rule as createMeeting: access to the deal's business for `meeting.create`, and a Developer only on their own deal.
+router.get('/targets', authenticate, requireAction('meeting.create'), async (req, res, next) => {
+  try {
+    res.json(await service.listMeetingTargets(pool, principalFromRequest(req)));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/attendee-options', authenticate, requireAction('meeting.create'), async (req, res, next) => {
   try {
     const q = AttendeeOptionsQuery.parse(req.query);

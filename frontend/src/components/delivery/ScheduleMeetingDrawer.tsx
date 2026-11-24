@@ -6,10 +6,10 @@ import { Drawer } from '@/components/ui/Drawer';
 import { DateInput, Input, Select, Textarea } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/lib/auth';
-import { useApi, usePage } from '@/lib/hooks/useApi';
+import { useApi } from '@/lib/hooks/useApi';
 import { buildQuery } from '@/lib/api/client';
 import { useVersionedSave } from '@/lib/hooks/useVersionedSave';
-import { dealsPaths, type DealListItem } from '@/lib/api/deals';
+import { type DealListItem } from '@/lib/api/deals';
 import { meetingsPaths, scheduleMeeting, type Meeting, type ScheduleMeetingInput } from '@/lib/api/meetings';
 import { useCallingFormat } from '@/components/calling/format';
 import { ActionError, fieldMessage, toLocalInput } from './shared';
@@ -61,10 +61,19 @@ export function ScheduleMeetingDrawer({
 
   // 1. A meeting needs an open deal (the server rejects a business without one), so the picker lists exactly
   //    the open deals the user can see, by business name. No free search.
-  const choices = usePage<DealListItem>(deal ? null : dealsPaths.list, { tab: 'accepted', pageSize: 100 });
+  //    2026-11-24: from GET /api/meetings/targets (allowed to everyone who may schedule). The old source, the deals
+  //    list, is not readable by Call Center, so their list was always empty.
+  const targetsRes = useApi<{ items: { dealId: string; code: string; stage: string; businessName: string }[] }>(
+    deal ? null : '/api/meetings/targets',
+    { shouldRetryOnError: false }
+  );
+  const choices = { isLoading: !deal && !targetsRes.data && !targetsRes.error };
   const openDeals = useMemo(
-    () => choices.items.filter((d) => d.stage !== 'closed' && d.stage !== 'not_proceeding'),
-    [choices.items]
+    () =>
+      (targetsRes.data?.items ?? []).map(
+        (t) => ({ id: t.dealId, code: t.code, stage: t.stage, businessName: t.businessName }) as unknown as DealListItem
+      ),
+    [targetsRes.data?.items]
   );
 
   // 2. Staff picker: the purpose-built attendee list (`meeting.create`), which every role that can schedule may call.
