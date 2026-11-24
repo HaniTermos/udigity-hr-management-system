@@ -26,6 +26,7 @@ import projectsModule from './projects/module.js';
 import notificationsModule from './notifications/module.js';
 import reportsModule from './reports/module.js';
 import datatoolsModule from './datatools/module.js';
+import activityModule from './activity/module.js';
 
 export const modules: readonly ModuleDefinition[] = [
   platformModule,
@@ -47,6 +48,7 @@ export const modules: readonly ModuleDefinition[] = [
   notificationsModule,
   reportsModule,
   datatoolsModule,
+  activityModule,
 ];
 
 let initialised = false;

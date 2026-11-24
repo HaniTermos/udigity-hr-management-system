@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/Alert';
 import { LoadErrorState } from '@/components/states';
 import { AttendanceCard, AttendanceCardSkeleton, CheckInNote, TargetsCard, WorkListCard } from '@/components/attendance/MyDayCards';
 import { BreakTimerCard } from '@/components/attendance/BreakTimer';
+import { MyActivityCard } from '@/components/activity/MyActivityCard';
 import { CheckInDialog } from '@/components/attendance/CheckInFlow';
 import { CheckOutDrawer } from '@/components/attendance/CheckOutFlow';
 import { dayLabel } from '@/components/attendance/format';
@@ -90,6 +91,7 @@ export default function MyDayPage() {
           <div className="space-y-4">
             <TargetsCard data={targets.data} isLoading={targets.isLoading} error={targets.error} onRetry={() => void targets.mutate()} />
             <WorkListCard data={work.data} isLoading={work.isLoading} error={work.error} onRetry={() => void work.mutate()} time={time} />
+            <MyActivityCard />
           </div>
         </div>
 

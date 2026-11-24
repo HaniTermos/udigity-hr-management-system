@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { ListSummary, countActiveFilters } from '@/components/ui/ListSummary';
+import { EmployeesActivityPanel } from '@/components/activity/EmployeesActivityPanel';
 import { BulkBar, useRowSelection } from '@/components/datatools/BulkBar';
 import { ExportButton } from '@/components/datatools/ExportButton';
 import { ImportButton } from '@/components/datatools/ImportButton';
@@ -169,6 +170,8 @@ function EmployeesView() {
             Account state (Active / Deactivated) is separate from sign-in sessions. Deactivating revokes every session immediately; open work stays attached until reassigned.
           </p>
         </div>
+
+        {allowed && <EmployeesActivityPanel />}
       </div>
 
       <EmployeeDrawer
