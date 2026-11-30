@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.1",
-    "@playwright/test": "^1.49.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.13.10",
     "@types/pngjs": "^6.0.5",
     "cross-env": "^7.0.3",
