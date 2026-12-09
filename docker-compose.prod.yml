@@ -99,6 +99,8 @@ services:
     build:
       context: .
       dockerfile: devops/backend.Dockerfile
+      args:
+        APK_REFRESH: ${UDIGITY_APK_REFRESH:-0}
     image: udigity-backend:${UDIGITY_TAG:?UDIGITY_TAG is not set - run devops/scripts/deploy.sh or write UDIGITY_TAG=gitsha into the .env file}
     restart: unless-stopped
     env_file: ${UDIGITY_ENV_DIR:-devops/env}/backend.env
@@ -209,6 +211,7 @@ services:
         # the shell), not from frontend.env. They must equal the backend values (check-env.sh warns about a mismatch).
         NEXT_PUBLIC_CSRF_COOKIE_NAME: ${NEXT_PUBLIC_CSRF_COOKIE_NAME:-__Host-udigity_csrf}
         NEXT_PUBLIC_PASSWORD_MIN_LENGTH: ${NEXT_PUBLIC_PASSWORD_MIN_LENGTH:-12}
+        APK_REFRESH: ${UDIGITY_APK_REFRESH:-0}
     image: udigity-frontend:${UDIGITY_TAG:?UDIGITY_TAG is not set - run devops/scripts/deploy.sh or write UDIGITY_TAG=gitsha into the .env file}
     restart: unless-stopped
     env_file: ${UDIGITY_ENV_DIR:-devops/env}/frontend.env

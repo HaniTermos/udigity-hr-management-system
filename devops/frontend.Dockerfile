@@ -50,7 +50,11 @@ ENV NODE_ENV=production \
 WORKDIR /app
 # Review 2026-11-05 (Trivy): the base image's bundled npm/yarn/corepack carry HIGH CVEs (brace-expansion, ip-address,
 # pacote, picomatch, sigstore) and are never used at runtime (every command is `node ...`). Remove them.
-RUN apk add --no-cache tini \
+# 2026-12-09 (Trivy): the pinned base lags Alpine security fixes (openssl, busybox); `apk upgrade` applies them.
+# APK_REFRESH (deploy.sh sets the build date) re-runs this layer at least daily instead of reusing a stale cache.
+ARG APK_REFRESH=0
+RUN echo "apk refresh ${APK_REFRESH}" && apk upgrade --no-cache \
+ && apk add --no-cache tini \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build --chown=node:node /out ./
