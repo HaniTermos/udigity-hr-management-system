@@ -73,6 +73,7 @@ export function effectiveTimezone(configured: string | undefined | null): string
  * 15-day rule, approved D9 (docs/policy-baseline-2026-10-29.md): 15 ELAPSED days (15 × 24 h). Data Entry from
  * creation; Call Center from the start of the CURRENT assignment (a reassignment starts a new window for the
  * new agent and ends the old one). Edits, calls, notes and other interactions never reset it.
+ * Default only: the Owner setting `visibility.windowDays` overrides it, and 0 means no time limit.
  */
 export const VISIBILITY_WINDOW_DAYS = 15;
 
@@ -98,6 +99,7 @@ const ROW_KEY: Record<ExceptionRow, string> = {
 export type RuleFlags = Pick<
   PolicyFlags,
   | 'visibility.timerBasis'
+  | 'visibility.windowDays'
   | 'visibility.dec002Rows'
   | 'visibility.callbackGraceHours'
   | 'visibility.completedProjectDays'
@@ -198,7 +200,11 @@ export function buildRuleFragments(input: RuleInput): RuleFragments {
   // Step 7 — approved D9: 15 ELAPSED days. The basis is the creation time for Data Entry (and for the Owner's
   // "hidden from others" flag) and the start of the current assignment for Call Center. The retired DEC-001
   // `inactivity` basis (touchpoints reset the window) is rejected at flag load (shared/flags.ts) and never read.
-  const elapsedWindow = (basis: string) => `(${basis} + make_interval(days => ${VISIBILITY_WINDOW_DAYS}) > ${now()})`;
+  // The Owner sets the length (`visibility.windowDays`); 0 = no time limit, so the window never closes.
+  const rawDays = f['visibility.windowDays'];
+  const windowDays = Number.isInteger(rawDays) && rawDays >= 0 ? rawDays : VISIBILITY_WINDOW_DAYS;
+  const elapsedWindow = (basis: string) =>
+    windowDays === 0 ? `(${basis} IS NOT NULL)` : `(${basis} + make_interval(days => ${windowDays}) > ${now()})`;
   const creationWindow = () => elapsedWindow(`${af}.created_at`);
 
   // Step 8 — exception rows, each gated by the CFG list and by the role the matrix names.

@@ -335,7 +335,7 @@ export default function RolesStudioPage() {
                     The <strong>Owner</strong> role cannot be changed or removed, so the company is never locked out.
                   </li>
                   <li>A role cannot be removed while employees still hold it. A removed role keeps its history.</li>
-                  <li>A custom role never sees archived businesses and follows the same 15-day visibility rules.</li>
+                  <li>A custom role never sees archived businesses and follows the same visibility time limit (Settings → Access).</li>
                 </ul>
               </div>
             </div>

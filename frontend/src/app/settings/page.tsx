@@ -133,7 +133,18 @@ export default function SettingsPage() {
                 )}
               </section>
             )}
-            {tab === 'access' && <AccessTab />}
+            {tab === 'access' && (
+              <div className="space-y-6">
+                {company.data ? (
+                  <VisibilityForm key={company.data.version} data={company.data} onSaved={async () => void (await company.mutate())} onReload={async () => void (await company.mutate())} />
+                ) : company.error ? (
+                  <ApiErrorView error={company.error} route={company.route} onRetry={() => void company.retry()} size="inline" what="the visibility setting" area="Settings" />
+                ) : (
+                  <FormSkeleton />
+                )}
+                <AccessTab />
+              </div>
+            )}
             {tab === 'security' && <SecurityTab />}
           </>
         )}
@@ -476,6 +487,110 @@ function CompanyForm({ data, onSaved, onReload }: { data: SettingsDto; onSaved: 
 }
 
 /* ------------------------------------------------------------------ access + security */
+
+const WINDOW_KEY = 'visibility.windowDays';
+type WindowChoice = '15' | 'custom' | 'off';
+
+/** Owner: how long Data Entry / Call Center keep seeing a record (0 = no time limit). */
+function VisibilityForm({ data, onSaved, onReload }: { data: SettingsDto; onSaved: () => Promise<void>; onReload: () => Promise<void> }) {
+  const toast = useToast();
+  const raw = data.policies[WINDOW_KEY];
+  const saved = typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : 15;
+  const initialChoice: WindowChoice = saved === 0 ? 'off' : saved === 15 ? '15' : 'custom';
+  const [choice, setChoice] = useState<WindowChoice>(initialChoice);
+  const [days, setDays] = useState(saved > 0 ? String(saved) : '20');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+
+  const customDays = Number(days);
+  const customValid = /^\d+$/.test(days.trim()) && customDays >= 1 && customDays <= 3650;
+  const next = choice === 'off' ? 0 : choice === '15' ? 15 : customValid ? customDays : null;
+  const dirty = next !== null && next !== saved;
+  useUnsavedGuard(dirty && !saving);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (next === null || !dirty || saving) return;
+    setSaving(true);
+    setError(null);
+    setConflict(false);
+    try {
+      await patchSettings({ version: data.version, policies: { [WINDOW_KEY]: next } });
+      await onSaved();
+      toast.show({ tone: 'success', title: next === 0 ? 'Time limit turned off' : `Records now stay visible for ${next} days` });
+    } catch (err) {
+      if (err instanceof ApiError && err.isVersionConflict) setConflict(true);
+      else setError(saveErrorText(err, 'Could not save the visibility setting. Try again.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4 max-w-2xl" noValidate>
+      {conflict && (
+        <Alert tone="warning" title="Someone else changed these settings" body="Your edit was not saved. Load the latest settings, then try again.">
+          <div className="mt-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => void onReload()}>
+              Load latest
+            </Button>
+          </div>
+        </Alert>
+      )}
+      {error && <Alert tone="danger" title="Could not save" body={error} role="alert" />}
+      <Card className="p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-text-primary flex flex-wrap items-center gap-2">
+            How long employees see records
+            <Badge tone={saved === 0 ? 'warning' : 'neutral'}>{saved === 0 ? 'No time limit' : `${saved} days`}</Badge>
+          </h2>
+          <p className="text-xs text-text-secondary mt-1">
+            Data Entry sees a business for this long after it was added. Call Center sees an assigned business for this long after it was
+            assigned to them. After that the record is hidden from them (nothing is deleted). You always see everything.
+          </p>
+        </div>
+        <Select
+          label="Time limit"
+          value={choice}
+          onChange={(e) => setChoice(e.target.value as WindowChoice)}
+          options={[
+            { value: '15', label: '15 days (default)' },
+            { value: 'custom', label: 'Custom number of days' },
+            { value: 'off', label: 'No time limit' },
+          ]}
+          wrapperClassName="sm:max-w-xs"
+        />
+        {choice === 'custom' && (
+          <Input
+            label="Days"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={3650}
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+            error={customValid ? undefined : 'Enter a whole number from 1 to 3650'}
+            wrapperClassName="sm:max-w-[10rem]"
+          />
+        )}
+        {choice === 'off' && (
+          <Alert
+            tone="info"
+            title="Records stay visible"
+            body="Data Entry keeps seeing every business, and Call Center keeps seeing the businesses assigned to them for as long as they stay assigned. Archived businesses stay hidden, and Developers still see only their own deals and projects."
+          />
+        )}
+        <p className="text-xs text-text-muted">A change applies to everyone within a minute and also makes older records visible again.</p>
+        <div className="pt-2 flex items-center justify-end">
+          <Button type="submit" isLoading={saving} disabled={saving || !dirty} leadingIcon={<Icon name="check" size={16} />}>
+            Save time limit
+          </Button>
+        </div>
+      </Card>
+    </form>
+  );
+}
 
 function AccessTab() {
   return (

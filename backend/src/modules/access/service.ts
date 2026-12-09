@@ -156,7 +156,7 @@ function decide(row: DecisionRow | undefined, role: Role, f: RuleFlags): AccessD
 // is unknown or empty, the rule table fails closed (rules.ts effectiveTimezone, security review R4).
 // ---------------------------------------------------------------------------
 const SETTINGS_TTL_MS = 30_000;
-let cachedTimezone: { value: string; auditOwnerHiddenReads: boolean; at: number } | null = null;
+let cachedTimezone: { value: string; auditOwnerHiddenReads: boolean; windowDays: number; at: number } | null = null;
 
 /** Re-read the stored company timezone (cached for 30 s). Never throws: on error the cache is kept. */
 export async function refreshAccessSettings(db: Queryable, force = false): Promise<void> {
@@ -164,7 +164,13 @@ export async function refreshAccessSettings(db: Queryable, force = false): Promi
   try {
     const tz = await getSetting(db, 'company.timezone');
     const auditHidden = await getSetting(db, 'access.auditOwnerHiddenReads');
-    cachedTimezone = { value: typeof tz === 'string' ? tz : '', auditOwnerHiddenReads: auditHidden !== false, at: Date.now() };
+    const windowDays = await getSetting(db, 'visibility.windowDays');
+    cachedTimezone = {
+      value: typeof tz === 'string' ? tz : '',
+      auditOwnerHiddenReads: auditHidden !== false,
+      windowDays: typeof windowDays === 'number' ? windowDays : envFlags['visibility.windowDays'],
+      at: Date.now(),
+    };
   } catch (err) {
     console.error('[access] could not read company.timezone; keeping the cached value', { message: (err as Error).message });
   }
@@ -184,6 +190,7 @@ function productionFlags(): RuleFlags {
     ...envFlags,
     'company.timezone': cachedTimezone.value || envFlags['company.timezone'],
     'access.auditOwnerHiddenReads': cachedTimezone.auditOwnerHiddenReads,
+    'visibility.windowDays': cachedTimezone.windowDays,
     ...testOverrides,
   };
 }

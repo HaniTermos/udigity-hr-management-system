@@ -356,6 +356,27 @@ describe.skipIf(!hasTestDb)('access engine contract (Docker test DB)', () => {
     });
   });
 
+  describe('Owner setting visibility.windowDays', () => {
+    it('a longer window or "no time limit" shows old records again; the current-assignment rule still applies', async () => {
+      const de = who('data_entry');
+      const cc = who('call_center');
+      const other = who('call_center');
+      const old = await facts({ created_at: days(-100), assignee_id: cc.employeeId, assignment_started_at: days(-40) });
+      // Default 15 days: hidden from both.
+      expect(await both(engineWith(), de, 'business.read', old)).toEqual({ allowed: false, reason: 'hidden_by_policy' });
+      expect((await both(engineWith(), cc, 'business.read', old)).allowed).toBe(false);
+      // 60 days: Call Center (assigned 40 days ago) sees it; Data Entry (created 100 days ago) does not.
+      expect(await both(engineWith({ 'visibility.windowDays': 60 }), cc, 'business.read', old)).toEqual({ allowed: true, level: 'full' });
+      expect((await both(engineWith({ 'visibility.windowDays': 60 }), de, 'business.read', old)).allowed).toBe(false);
+      // No time limit: both see it; another agent (not assigned) still does not; the Owner no longer flags it hidden.
+      const off = engineWith({ 'visibility.windowDays': 0 });
+      expect(await both(off, de, 'business.read', old)).toEqual({ allowed: true, level: 'full' });
+      expect(await both(off, cc, 'business.read', old)).toEqual({ allowed: true, level: 'full' });
+      expect((await both(off, other, 'business.read', old)).allowed).toBe(false);
+      expect(await both(off, who('owner'), 'business.read', old)).toEqual({ allowed: true, level: 'owner' });
+    });
+  });
+
   describe('Owner', () => {
     it('2FA complete: Owner access on any business, any age; hidden-for-others flagged for OI-05', async () => {
       const o = who('owner');

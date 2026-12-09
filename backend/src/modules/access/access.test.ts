@@ -285,6 +285,21 @@ describe('rule table: both branches of every FLAG it reads', () => {
     expect(cc.fr.relation).toBe('(af.assignee_id = $1::uuid OR ($1::uuid = ANY(af.open_correction_requester_ids)))');
   });
 
+  it('Owner setting visibility.windowDays: a custom length, or 0 = no time limit (the window never closes)', () => {
+    expect(loadPolicyFlags({})['visibility.windowDays']).toBe(15);
+    expect(() => loadPolicyFlags({ POLICY_VISIBILITY_WINDOW_DAYS: '-1' })).toThrow(/POLICY_VISIBILITY_WINDOW_DAYS/);
+    const n = (s: string) => s.replace(/\$\d+/g, '$n');
+    expect(n(frag('data_entry', 'business.read', { 'visibility.windowDays': 30 }).fr.window)).toBe('(af.created_at + make_interval(days => 30) > $n::timestamptz)');
+    const deOff = frag('data_entry', 'business.read', { 'visibility.windowDays': 0 });
+    expect(deOff.fr.window).toBe('(af.created_at IS NOT NULL)');
+    expect(deOff.fr.window).not.toContain('make_interval');
+    // Call Center keeps the current-assignment condition: a former assignee still sees nothing.
+    expect(n(frag('call_center', 'business.read', { 'visibility.windowDays': 0 }).fr.window)).toBe('(af.assignee_id = $n::uuid AND (af.assignment_started_at IS NOT NULL))');
+    // Archived businesses and Developers are unaffected.
+    expect(deOff.fr.live).toBe(frag('data_entry', 'business.read').fr.live);
+    expect(frag('developer', 'business.read', { 'visibility.windowDays': 0 }).fr.window).toBe('FALSE');
+  });
+
   it('OI-02 access.dataEntryScope: DE-1 any business; DE-2 own-created plus correction queue', () => {
     expect(frag('data_entry', 'business.read', { 'access.dataEntryScope': 'DE-1' }).fr.scope).toBe('TRUE');
     expect(frag('data_entry', 'business.read', { 'access.dataEntryScope': 'DE-2' }).fr.scope).toContain('af.created_by = $1::uuid OR af.has_open_correction');

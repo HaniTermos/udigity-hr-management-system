@@ -176,6 +176,9 @@ export const POLICY_FLAGS = {
   // D9 (approved 2026-10-29): 15 elapsed days from creation / assignment; interactions never reset it. The DEC-001
   // `inactivity` basis is retired: setting it fails at startup (ConfigError) instead of silently changing access.
   'visibility.timerBasis': oneOf('DEC-001/D9', 'POLICY_VISIBILITY_TIMER_BASIS', 'FLAG', 'BE2', ['creation'] as const, 'creation'),
+  // Owner setting (2026-12-09): how many elapsed days a record stays visible to Data Entry / Call Center / custom
+  // roles. 0 = no time limit (the window never closes; role scope, assignment and archiving still apply).
+  'visibility.windowDays': int('D9/2026-12-09', 'POLICY_VISIBILITY_WINDOW_DAYS', 'SET', 'BE2', 15, 0),
   'visibility.dec002Rows': list('DEC-002', 'POLICY_VISIBILITY_DEC002_ROWS', 'CFG', 'BE2', ['R1', 'R2', 'R3', 'R4', 'R5', 'R6']),
   'visibility.callbackGraceHours': int('DEC-002 row 5', 'POLICY_VISIBILITY_CALLBACK_GRACE_HOURS', 'CFG', 'BE2', 48),
   'visibility.completedProjectDays': int('DEC-002 row 4/OI-18', 'POLICY_VISIBILITY_COMPLETED_PROJECT_DAYS', 'CFG', 'BE2', 15),
