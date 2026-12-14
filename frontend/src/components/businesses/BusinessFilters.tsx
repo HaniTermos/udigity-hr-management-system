@@ -1,6 +1,7 @@
 import React from 'react';
 import type { BusinessQuery, DirectoryFlagFilter } from '@/lib/api/businesses';
 import { SearchInput, Select } from '@/components/ui/Input';
+import { categoryPath } from './categoryTree';
 import { FilterChip } from './FilterChip';
 
 export interface DirectoryFilterState {
@@ -42,6 +43,7 @@ export function BusinessFilters({
   value,
   onChange,
   categories,
+  categoryParents,
   creators,
   correctionCount,
   showArchived,
@@ -49,6 +51,8 @@ export function BusinessFilters({
   value: DirectoryFilterState;
   onChange: (next: DirectoryFilterState) => void;
   categories: string[];
+  /** Sub-category name → main category name. Picking a main category includes its sub-categories. */
+  categoryParents: Record<string, string>;
   creators: string[];
   /** `undefined` while loading (the chip then shows no count). */
   correctionCount?: number;
@@ -72,7 +76,7 @@ export function BusinessFilters({
           aria-label="Category"
           value={value.category}
           onChange={(e) => set('category', e.target.value)}
-          options={[{ value: '', label: 'Category: All' }, ...categories.map((c) => ({ value: c, label: `Category: ${c}` }))]}
+          options={[{ value: '', label: 'Category: All' }, ...categories.map((c) => ({ value: c, label: `Category: ${categoryPath(c, categoryParents[c])}` }))]}
           wrapperClassName="w-full min-w-0"
         />
         <Select

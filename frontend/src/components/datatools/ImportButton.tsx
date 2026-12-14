@@ -14,7 +14,7 @@ import { useCapability } from '@/lib/hooks/useCapability';
 const HINTS: Record<ImportEntity, string> = {
   employees: 'Columns: Full name, Email, Main role, Additional roles (comma separated), Phone, Department, Job title. Each new employee gets an invitation email.',
   businesses: 'Columns: Name, Branch, Category, Phones (e.g. +961 70123456; separate several with ;), Social (platform:handle, e.g. instagram:udigity), Website, Notes. Duplicates are refused like in the form.',
-  categories: 'Column: Name.',
+  categories: 'Columns: Name, Main category (leave empty for a main category; fill it in to make a sub-category). Put main categories on earlier rows than their sub-categories.',
   targets: 'Columns: Employee email, Metric, Period (daily/weekly/monthly/quarterly), Target, Start date (YYYY-MM-DD), End date, Territory.',
   work_items: 'Columns: Assignee email, Title, Description, Due date (YYYY-MM-DD).',
 };

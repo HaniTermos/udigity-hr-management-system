@@ -76,6 +76,7 @@ function DirectoryContent() {
         value={filters}
         onChange={onFilters}
         categories={data?.facets.categories ?? []}
+        categoryParents={data?.facets.categoryParents ?? {}}
         creators={data?.facets.creators ?? []}
         correctionCount={data?.counts.correctionRequested}
         showArchived={isOwner}

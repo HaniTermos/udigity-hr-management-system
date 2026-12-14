@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth';
 import { DetailSkeleton, ErrorState } from '@/components/businesses/AsyncState';
 import { formatDateTime } from '@/components/businesses/format';
 import { ACTIONS } from '@/lib/actions';
+import { categoryChoices, categoryPath } from '@/components/businesses/categoryTree';
 import { useBusiness, useBusinessAccess, useCategories, useCorrection } from '@/components/businesses/hooks';
 import { PageHeader } from '@/components/businesses/PageHeader';
 import { useUnsavedChangesGuard } from '@/components/businesses/useUnsavedChangesGuard';
@@ -156,13 +157,13 @@ function EditBusinessForm({
     setSaveError(null);
   };
 
-  const categoryChoices = [
-    ...(categories ?? []).filter((c) => c.active).map((c) => ({ id: c.id, name: c.name })),
+  const choices = [
+    ...categoryChoices(categories),
     ...((categories ?? []).some((c) => c.id === data.categoryId && c.active)
       ? []
-      : [{ id: data.categoryId, name: data.category, inactive: !data.categoryActive }]),
+      : [{ id: data.categoryId, name: categoryPath(data.category, data.categoryParent), inactive: !data.categoryActive }]),
   ];
-  const categoryName = (cid: string) => categoryChoices.find((c) => c.id === cid)?.name ?? '';
+  const categoryName = (cid: string) => choices.find((c) => c.id === cid)?.name ?? '';
 
   const save = async (values: BusinessFormValues, confirmSimilar: boolean) => {
     setIsSaving(true);
@@ -278,7 +279,7 @@ function EditBusinessForm({
       <BusinessForm
         initial={form.initial}
         formKey={form.key}
-        categories={categoryChoices}
+        categories={choices}
         submitLabel="Save changes"
         footerNote={
           <>

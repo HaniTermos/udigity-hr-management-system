@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { FlagChips } from './FlagChips';
 import { RowCheckbox, SelectAllCheckbox, type RowSelection } from '@/components/datatools/BulkBar';
 import { ListSkeleton } from './AsyncState';
+import { categoryPath } from './categoryTree';
 import { formatDay, formatPhone, socialSecondLine } from './format';
 
 export function PhonesCell({ phones }: { phones: PhoneNumber[] }) {
@@ -120,7 +121,7 @@ export function BusinessTable({
                 <TD className="max-w-[260px]">
                   <BusinessNameCell
                     name={b.name}
-                    meta={[b.branch, b.category].filter(Boolean).join(' · ')}
+                    meta={[b.branch, categoryPath(b.category, b.categoryParent)].filter(Boolean).join(' · ')}
                     href={`/businesses/${b.id}`}
                   />
                 </TD>

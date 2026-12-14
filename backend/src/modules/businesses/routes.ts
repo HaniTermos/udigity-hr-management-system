@@ -15,7 +15,7 @@ import { LIMITS, perUserLimiter } from '../../shared/rateLimit.js';
 import {
   BusinessListQuerySchema,
   CategoryCreateSchema,
-  CategoryRenameSchema,
+  CategoryUpdateSchema,
   CategoryVersionSchema,
   CreateBusinessSchema,
   DuplicateCheckSchema,
@@ -210,7 +210,7 @@ categoriesRouter.post(
   idempotent('category.create', { required: false }),
   wrap(async (req, res) => {
     const body = parse(CategoryCreateSchema, req.body);
-    res.status(201).json(await runCommand(req, (ctx) => service.createCategory(ctx, body.name)));
+    res.status(201).json(await runCommand(req, (ctx) => service.createCategory(ctx, body.name, body.parentId ?? null)));
   })
 );
 
@@ -219,8 +219,8 @@ categoriesRouter.patch(
   categoryManageGuard('category.rename'),
   wrap(async (req, res) => {
     const id = idOf(req);
-    const body = parse(CategoryRenameSchema, req.body);
-    res.json(await runCommand(req, (ctx) => service.renameCategory(ctx, id, body.name, body.version)));
+    const body = parse(CategoryUpdateSchema, req.body);
+    res.json(await runCommand(req, (ctx) => service.updateCategory(ctx, id, body)));
   })
 );
 

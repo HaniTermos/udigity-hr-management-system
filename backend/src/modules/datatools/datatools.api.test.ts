@@ -123,6 +123,36 @@ describe.skipIf(!hasTestDb)('data tools: export, import, bulk', { timeout: 90_00
     expect(rows[0].role).toBe('call_center');
   });
 
+  it('categories: import sub-categories (parent on an earlier row), refuse an unknown parent, export both columns', async () => {
+    const main = `Main ${uniq()}`;
+    const sub = `Sub ${uniq()}`;
+    const file = Buffer.from(`Name,Main category\n${main},\n${sub},${main}\nLost ${uniq()},Nowhere ${uniq()}\n`);
+    const preview = await upload('/api/data/import/categories?dryRun=true', file, 'cats.csv');
+    expect(preview.body).toMatchObject({ ok: 2, failed: 1 });
+    const commit = await upload('/api/data/import/categories?dryRun=false', file, 'cats.csv');
+    expect(commit.body).toMatchObject({ ok: 2, failed: 1 });
+    const { rows } = await query<{ id: string; parent: string }>(
+      'SELECT c.id, p.name AS parent FROM categories c JOIN categories p ON p.id = c.parent_id WHERE c.name = $1',
+      [sub]
+    );
+    expect(rows[0].parent).toBe(main);
+
+    // The list page sends the category NAME; the main category covers its sub-categories.
+    const biz = `Biz ${uniq()}`;
+    await query(
+      `INSERT INTO businesses (name, normalized_name, name_key, created_by, category_id)
+       VALUES ($1, $2, $2, (SELECT id FROM employees WHERE email = $3), $4)`,
+      [biz, biz.toLowerCase(), SEED_OWNER, rows[0].id]
+    );
+    await query('UPDATE sessions SET step_up_at = now() WHERE employee_id = (SELECT id FROM employees WHERE email = $1)', [SEED_OWNER]);
+    const csv = await post('/api/data/export/businesses', { format: 'csv', filters: { category: main } });
+    expect(csv.status).toBe(200);
+    const lines = csv.text.trim().split(/\r?\n/);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(biz);
+    expect(lines[1]).toContain(main);
+  });
+
   it('bulk: archive/restore targets, deactivate/reactivate categories, per-record results', async () => {
     const emp = (await query<{ id: string }>(`SELECT id FROM employees WHERE email = $1`, [SEED_OWNER])).rows[0].id;
     const t = await query<{ id: string }>(
@@ -140,6 +170,12 @@ describe.skipIf(!hasTestDb)('data tools: export, import, bulk', { timeout: 90_00
     expect((await post('/api/data/bulk/categories', { ids: [cat.rows[0].id], action: 'deactivate' })).body.ok).toBe(1);
     expect((await post('/api/data/bulk/categories', { ids: [cat.rows[0].id], action: 'activate' })).body.ok).toBe(1);
     expect((await query('SELECT is_active FROM categories WHERE id = $1', [cat.rows[0].id])).rows[0].is_active).toBe(true);
+    // A main category and its sub-category together, whatever the order; the sub-category cannot come back alone.
+    const sub = await query<{ id: string }>(`INSERT INTO categories (name, normalized_name, parent_id) VALUES ($1, $1, $2) RETURNING id`, [`sub ${uniq()}`, cat.rows[0].id]);
+    const family = [cat.rows[0].id, sub.rows[0].id];
+    expect((await post('/api/data/bulk/categories', { ids: family, action: 'deactivate' })).body.ok).toBe(2);
+    expect((await post('/api/data/bulk/categories', { ids: [sub.rows[0].id], action: 'activate' })).body.failed).toBe(1);
+    expect((await post('/api/data/bulk/categories', { ids: [...family].reverse(), action: 'activate' })).body.ok).toBe(2);
 
     const missing = await post('/api/data/bulk/targets', { ids: ['00000000-0000-4000-8000-000000000000'], action: 'archive' });
     expect(missing.body).toMatchObject({ ok: 0, failed: 1 });

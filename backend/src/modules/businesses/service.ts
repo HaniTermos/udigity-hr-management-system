@@ -456,6 +456,7 @@ function toRow(r: repo.BusinessDbRow, viewer: Principal, open: OpenCorrections |
     name: r.name,
     branch: r.branch,
     category: r.category,
+    categoryParent: r.category_parent,
     categoryId: r.category_id,
     categoryActive: r.category_active,
     phones: r.phones.map((p) => ({ id: p.id, countryCode: p.countryCode, number: p.number, normalized: p.normalized })),
@@ -574,7 +575,9 @@ export async function listBusinesses(db: Queryable, principal: Principal, q: Bus
     where.push(parts.length ? `(${parts.join(' OR ')})` : 'FALSE');
   }
   if (q.category) {
-    where.push(UUID.test(q.category) ? `b.category_id = ${p.add(q.category)}::uuid` : `c.normalized_name = ${p.add(normalizeName(q.category))}`);
+    // A main category also matches the businesses in its sub-categories.
+    const v = UUID.test(q.category) ? `${p.add(q.category)}::uuid` : p.add(normalizeName(q.category));
+    where.push(UUID.test(q.category) ? `${v} IN (c.id, c.parent_id)` : `${v} IN (c.normalized_name, cp.normalized_name)`);
   }
   if (q.createdBy) {
     where.push(UUID.test(q.createdBy) ? `b.created_by = ${p.add(q.createdBy)}::uuid` : `lower(ce.full_name) = lower(${p.add(q.createdBy)})`);
@@ -611,7 +614,11 @@ export async function listBusinesses(db: Queryable, principal: Principal, q: Bus
     pageSize: q.pageSize,
     total: res.total,
     counts: { correctionRequested: res.correctionRequested },
-    facets: { categories: res.categories, creators: res.creators },
+    facets: {
+      categories: res.categories.map((c) => c.name),
+      categoryParents: Object.fromEntries(res.categories.flatMap((c) => (c.parent ? [[c.name, c.parent]] : []))),
+      creators: res.creators,
+    },
   };
 }
 
@@ -1010,6 +1017,8 @@ function categoryDto(r: repo.CategoryDbRow): CategoryRow {
     businessCount: r.business_count,
     active: r.is_active,
     system: r.is_system,
+    parentId: r.parent_id,
+    parentName: r.parent_name,
     lastChangedBy: r.updated_by_name,
     lastChangedAt: iso(r.updated_at) as string,
     version: r.version,
@@ -1044,26 +1053,74 @@ async function uniqueCategory<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function createCategory(ctx: CommandContext, name: string): Promise<CategoryRow> {
+/**
+ * Two levels only: the parent must be an active main category other than "Other". The row lock keeps that true
+ * while the sub-category is saved (the parent cannot be deactivated or moved at the same time).
+ */
+async function lockParentCategory(ctx: CommandContext, parentId: string): Promise<repo.CategoryDbRow> {
+  const parent = await repo.findCategory(ctx.tx, parentId, true);
+  const fail = (message: string) => validationError({ parentId: [message] });
+  if (!parent) throw fail('Choose a main category');
+  if (parent.is_system) throw fail('"Other" cannot have sub-categories');
+  if (parent.parent_id) throw fail('A sub-category cannot have its own sub-categories');
+  if (!parent.is_active) throw fail('This main category is inactive. Reactivate it first');
+  return parent;
+}
+
+export async function createCategory(ctx: CommandContext, name: string, parentId: string | null = null): Promise<CategoryRow> {
   const normalized = normalizeName(name);
   if (!normalized) throw validationError({ name: ['Enter a name'] });
-  const id = await uniqueCategory(() => repo.insertCategory(ctx.tx, name, normalized, actorId(ctx)));
-  await audit(ctx, { eventName: 'category.created', entityType: 'category', entityId: id, after: { name } });
+  const parent = parentId ? await lockParentCategory(ctx, parentId) : null;
+  const id = await uniqueCategory(() => repo.insertCategory(ctx.tx, name, normalized, actorId(ctx), parentId));
+  await audit(ctx, {
+    eventName: 'category.created',
+    entityType: 'category',
+    entityId: id,
+    after: { name, ...(parent ? { parent: parent.name } : {}) },
+  });
   const row = await repo.findCategory(ctx.tx, id);
   return categoryDto(row as repo.CategoryDbRow);
 }
 
-export async function renameCategory(ctx: CommandContext, id: string, name: string, version: number): Promise<CategoryRow> {
+/** Rename and/or move a category. `parentId`: null = main category, undefined = unchanged. */
+export async function updateCategory(
+  ctx: CommandContext,
+  id: string,
+  input: { name: string; version: number; parentId?: string | null }
+): Promise<CategoryRow> {
+  const { name, version } = input;
   const row = await repo.findCategory(ctx.tx, id, true);
   if (!row) throw notFound();
   if (row.is_system) throw ruleViolation('The "Other" category cannot be renamed', { reason: 'SYSTEM_CATEGORY' });
   const normalized = normalizeName(name);
   if (!normalized) throw validationError({ name: ['Enter a name'] });
-  if (row.name === name) return categoryDto(row);
+  const parentId = input.parentId === undefined ? row.parent_id : input.parentId;
+  const moved = parentId !== row.parent_id;
+  const renamed = row.name !== name;
+  if (!renamed && !moved) return categoryDto(row);
   if (row.version !== version) throw versionConflict(row.version, categoryDto(row));
-  const next = await uniqueCategory(() => repo.renameCategory(ctx.tx, id, version, name, normalized, actorId(ctx)));
+  let parentName = row.parent_name;
+  if (moved) {
+    if (parentId === id) throw validationError({ parentId: ['A category cannot be under itself'] });
+    if (parentId && (await repo.countSubCategories(ctx.tx, id)) > 0) {
+      throw validationError({ parentId: ['This category has sub-categories. Move them first'] });
+    }
+    parentName = parentId ? (await lockParentCategory(ctx, parentId)).name : null;
+  }
+  const next = await uniqueCategory(() => repo.updateCategory(ctx.tx, id, version, name, normalized, parentId, actorId(ctx)));
   if (next === null) throw versionConflict(row.version);
-  await audit(ctx, { eventName: 'category.renamed', entityType: 'category', entityId: id, before: { name: row.name }, after: { name } });
+  if (renamed) {
+    await audit(ctx, { eventName: 'category.renamed', entityType: 'category', entityId: id, before: { name: row.name }, after: { name } });
+  }
+  if (moved) {
+    await audit(ctx, {
+      eventName: 'category.moved',
+      entityType: 'category',
+      entityId: id,
+      before: { parent: row.parent_name },
+      after: { parent: parentName },
+    });
+  }
   return categoryDto((await repo.findCategory(ctx.tx, id)) as repo.CategoryDbRow);
 }
 
@@ -1073,6 +1130,9 @@ export async function deactivateCategory(ctx: CommandContext, id: string, versio
   if (row.is_system) throw ruleViolation('The "Other" category cannot be deactivated', { reason: 'SYSTEM_CATEGORY' });
   if (!row.is_active) return categoryDto(row);
   if (row.version !== version) throw versionConflict(row.version, categoryDto(row));
+  if ((await repo.countSubCategories(ctx.tx, id, true)) > 0) {
+    throw ruleViolation('This category has active sub-categories. Deactivate or move them first.', { reason: 'HAS_SUBCATEGORIES' });
+  }
   const next = await repo.deactivateCategory(ctx.tx, id, version, actorId(ctx));
   if (next === null) throw versionConflict(row.version);
   await audit(ctx, { eventName: 'category.deactivated', entityType: 'category', entityId: id, before: { active: true }, after: { active: false } });

@@ -19,6 +19,7 @@ import { NoticeAccess } from '@/components/ui/NoticeAccess';
 import { StateView } from '@/components/ui/State';
 import { Tabs } from '@/components/ui/Tabs';
 import { PageHeader, type Crumb } from './PageHeader';
+import { categoryChoices, categoryPath } from './categoryTree';
 import { useBusinessAccess, useBusinessHistory, useCategories } from './hooks';
 import { ErrorState, ListSkeleton } from './AsyncState';
 import { formatDateTime, formatDay, formatDayShort, formatFollowers, formatPhone } from './format';
@@ -211,7 +212,7 @@ function ArchivePanel({ business, onChanged }: { business: BusinessDetail; onCha
   const [needsCategory, setNeedsCategory] = useState(archived && !business.categoryActive);
   const [categoryId, setCategoryId] = useState('');
   const categories = useCategories();
-  const activeCategories = (categories.data ?? []).filter((c) => c.active);
+  const activeCategories = categoryChoices(categories.data);
 
   const run = async () => {
     if (archived && needsCategory && !categoryId) {
@@ -337,7 +338,7 @@ export function BusinessDetailView({
         title={b.name}
         meta={
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-text-secondary">
-            <Tag>{b.category}</Tag>
+            <Tag>{categoryPath(b.category, b.categoryParent)}</Tag>
             {limited ? (
               b.branch && <span>{b.branch}</span>
             ) : (

@@ -851,6 +851,56 @@ describe.skipIf(!hasTestDb)('BE2 Increment 3: businesses, categories, search, co
       }
     });
 
+    it('sub-categories: two levels, move, filter by the main category, and the rules that keep them valid', async () => {
+      const add = async (parentId?: string | null) => {
+        const r = await call(owner, 'post', '/api/categories', { name: `${uniq()} Cat`, parentId });
+        expect(r.status).toBe(201);
+        return r.body as { id: string; name: string; version: number; parentId: string | null; parentName: string | null };
+      };
+      const patch = (c: { id: string; name: string; version: number }, parentId: string | null) =>
+        call(owner, 'patch', `/api/categories/${c.id}`, { name: c.name, version: c.version, parentId });
+      const main = await add();
+      const sub = await add(main.id);
+      const lone = await add();
+      expect(main.parentId).toBeNull();
+      expect(sub).toMatchObject({ parentId: main.id, parentName: main.name });
+
+      // No third level, no self-parent, nothing under "Other", no unknown parent.
+      const other = (await query<{ id: string }>('SELECT id FROM categories WHERE is_system')).rows[0].id;
+      for (const parentId of [sub.id, other, randomUUID()]) {
+        expect((await call(owner, 'post', '/api/categories', { name: `${uniq()} Bad`, parentId })).status).toBe(400);
+      }
+      expect((await patch(lone, lone.id)).status).toBe(400);
+      expect((await patch(main, lone.id)).status).toBe(400); // it has a sub-category
+
+      // Move in and back out; a plain rename keeps the parent.
+      const moved = await patch(lone, main.id);
+      expect(moved.body.parentId).toBe(main.id);
+      expect(await auditCount('category.moved', lone.id)).toBe(1);
+      const renamed = await call(owner, 'patch', `/api/categories/${lone.id}`, { name: `${lone.name} 2`, version: moved.body.version });
+      expect(renamed.body.parentId).toBe(main.id);
+      expect((await patch(renamed.body, null)).body.parentId).toBeNull();
+
+      // A business in the sub-category is found through the main category, by id and by name.
+      const biz = await createBiz(de, { category: undefined, categoryId: sub.id });
+      expect(biz.status).toBe(201);
+      expect(biz.body).toMatchObject({ category: sub.name, categoryParent: main.name });
+      for (const category of [main.id, main.name, sub.id, sub.name]) {
+        const l = await call(de, 'get', `/api/businesses?category=${encodeURIComponent(category)}`);
+        expect(l.body.items.map((i: { id: string }) => i.id), category).toEqual([biz.body.id]);
+        expect(l.body.facets.categories).toEqual([main.name, sub.name]);
+        expect(l.body.facets.categoryParents).toEqual({ [sub.name]: main.name });
+      }
+      expect((await call(de, 'get', `/api/businesses?category=${lone.id}`)).body.total).toBe(0);
+
+      // The main category cannot be switched off while a sub-category is active.
+      const off = await call(owner, 'post', `/api/categories/${main.id}/deactivate`, { version: main.version });
+      expect(off.status).toBe(422);
+      expect((await call(owner, 'post', `/api/categories/${sub.id}/deactivate`, { version: sub.version })).status).toBe(200);
+      expect((await call(owner, 'post', `/api/categories/${main.id}/deactivate`, { version: main.version })).status).toBe(200);
+      expect((await call(owner, 'post', '/api/categories', { name: `${uniq()} Late`, parentId: main.id })).status).toBe(400);
+    }, 30_000);
+
     it('"Other" always exists and cannot be deactivated or renamed (OI-21); deactivate is not delete (AC-CAT-003/004)', async () => {
       const list = await call(owner, 'get', '/api/categories?pageSize=100');
       const other = list.body.items.find((i: { system: boolean }) => i.system);

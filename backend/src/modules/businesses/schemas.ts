@@ -156,8 +156,12 @@ export const SearchQuerySchema = PageQuerySchema.extend({
   matchType: z.enum(['name', 'phone', 'social']).optional(),
 }).strict();
 
-export const CategoryCreateSchema = z.object({ name: trimmed(80).min(1, 'Enter a name') }).strict();
-export const CategoryRenameSchema = z.object({ name: trimmed(80).min(1, 'Enter a name'), version: z.number().int().min(1) }).strict();
+/** `parentId`: the main category this one belongs to; null or absent = a main category. */
+export const CategoryCreateSchema = z
+  .object({ name: trimmed(80).min(1, 'Enter a name'), parentId: safeString().uuid().nullable().optional() })
+  .strict();
+/** `parentId`: null = make it a main category, absent = keep the current one. */
+export const CategoryUpdateSchema = CategoryCreateSchema.extend({ version: z.number().int().min(1) }).strict();
 export const CategoryVersionSchema = z.object({ version: z.number().int().min(1) }).strict();
 
 export type CreateBusinessInput = z.infer<typeof CreateBusinessSchema>;
@@ -201,6 +205,8 @@ export interface BusinessRow {
   name: string;
   branch: string | null;
   category: string;
+  /** Main category name when `category` is a sub-category. */
+  categoryParent: string | null;
   categoryId: string;
   categoryActive: boolean;
   phones: PhoneDto[];
@@ -224,7 +230,8 @@ export interface BusinessPage {
   pageSize: number;
   total: number;
   counts: { correctionRequested: number };
-  facets: { categories: string[]; creators: string[] };
+  /** `categoryParents`: sub-category name → its main category name (for the filter labels). */
+  facets: { categories: string[]; categoryParents: Record<string, string>; creators: string[] };
 }
 
 export interface BusinessCorrectionSummary {
@@ -271,6 +278,9 @@ export interface CategoryRow {
   active: boolean;
   /** "Other" (OI-21): cannot be deactivated. */
   system: boolean;
+  /** The main category, or null when this is one. */
+  parentId: string | null;
+  parentName: string | null;
   lastChangedBy: string | null;
   lastChangedAt: string;
   version: number;

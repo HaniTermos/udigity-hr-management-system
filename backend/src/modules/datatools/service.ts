@@ -18,6 +18,8 @@ import { SqlParams } from '../../shared/sql.js';
 import { audit, runCommand } from '../../shared/tx.js';
 import { createBusiness, createCategory, deactivateCategory, setBusinessArchived } from '../businesses/service.js';
 import { CreateBusinessSchema } from '../businesses/schemas.js';
+import { findCategoryByNormalizedName } from '../businesses/repo.js';
+import { normalizeName } from '../duplicates/service.js';
 import { createEmployee, setEmployeeStatus } from '../employees/service.js';
 import { CreateEmployeeSchema } from '../employees/schemas.js';
 import { assertStepUp } from '../reports/service.js';
@@ -72,8 +74,8 @@ const SPECS: Record<ExportEntity, ExportSpec> = {
   },
   businesses: {
     title: 'Businesses',
-    from: 'businesses b LEFT JOIN categories cat ON cat.id = b.category_id LEFT JOIN employees cr ON cr.id = b.created_by',
-    select: `b.name, b.branch, cat.name AS category,
+    from: 'businesses b LEFT JOIN categories cat ON cat.id = b.category_id LEFT JOIN categories pcat ON pcat.id = cat.parent_id LEFT JOIN employees cr ON cr.id = b.created_by',
+    select: `b.name, b.branch, cat.name AS category, pcat.name AS parent_category,
       ARRAY_TO_STRING(ARRAY(SELECT COALESCE(ph.country_code, '') || ' ' || ph.number FROM business_phones ph WHERE ph.business_id = b.id ORDER BY ph.position), '; ') AS phones,
       ARRAY_TO_STRING(ARRAY(SELECT s.platform || ':' || s.handle FROM social_accounts s WHERE s.business_id = b.id ORDER BY s.position), '; ') AS social,
       b.website, b.notes, cr.full_name AS created_by, b.created_at, b.archived_at`,
@@ -83,26 +85,31 @@ const SPECS: Record<ExportEntity, ExportSpec> = {
       if (a === 'exclude') w.push('b.archived_at IS NULL');
       if (a === 'only') w.push('b.archived_at IS NOT NULL');
       if (str(f.q)) w.push(`LOWER(b.name) LIKE ${p.add(like(String(f.q)))}`);
-      if (str(f.category)) w.push(`b.category_id::text = ${p.add(String(f.category))}`);
-      if (str(f.createdBy)) w.push(`b.created_by::text = ${p.add(String(f.createdBy))}`);
+      // The list page filters by name (or id); a main category includes its sub-categories.
+      if (str(f.category)) {
+        const v = p.add(String(f.category).toLowerCase());
+        w.push(`${v} IN (cat.id::text, pcat.id::text, LOWER(cat.name), LOWER(pcat.name))`);
+      }
+      if (str(f.createdBy)) w.push(`${p.add(String(f.createdBy).toLowerCase())} IN (cr.id::text, LOWER(cr.full_name))`);
       if (f.website === 'yes') w.push(`COALESCE(b.website, '') <> ''`);
       if (f.website === 'no') w.push(`COALESCE(b.website, '') = ''`);
       return w;
     },
     order: 'b.name, b.id',
     columns: [
-      c('Name', 'name'), c('Branch', 'branch'), c('Category', 'category'), c('Phones', 'phones'), c('Social', 'social'),
+      c('Name', 'name'), c('Branch', 'branch'), c('Category', 'category'), c('Main category', 'parent_category'), c('Phones', 'phones'), c('Social', 'social'),
       c('Website', 'website'), c('Notes', 'notes'), c('Created by', 'created_by'), c('Created', 'created_at', iso),
       c('Archived', 'archived_at', iso),
     ],
   },
   categories: {
     title: 'Categories',
-    from: 'categories cat',
-    select: `cat.name, cat.is_active, (SELECT count(*)::int FROM businesses b WHERE b.category_id = cat.id AND b.archived_at IS NULL) AS businesses, cat.created_at`,
+    from: 'categories cat LEFT JOIN categories pcat ON pcat.id = cat.parent_id',
+    select: `cat.name, pcat.name AS parent_category, cat.is_active, (SELECT count(*)::int FROM businesses b WHERE b.category_id = cat.id AND b.archived_at IS NULL) AS businesses, cat.created_at`,
     where: (f) => (f.status === 'active' ? ['cat.is_active'] : f.status === 'inactive' ? ['NOT cat.is_active'] : []),
-    order: 'cat.name',
-    columns: [c('Name', 'name'), c('Active', 'is_active', (v) => (v ? 'Yes' : 'No')), c('Businesses', 'businesses'), c('Created', 'created_at', iso)],
+    // Main categories first, so the file can be imported again as it is.
+    order: 'cat.parent_id IS NOT NULL, pcat.name, cat.name',
+    columns: [c('Name', 'name'), c('Main category', 'parent_category'), c('Active', 'is_active', (v) => (v ? 'Yes' : 'No')), c('Businesses', 'businesses'), c('Created', 'created_at', iso)],
   },
   targets: {
     title: 'Targets',
@@ -301,6 +308,8 @@ interface ImportSpec {
 interface Refs {
   db: Queryable;
   employeeByEmail: (email: string) => Promise<string>;
+  /** Normalized names of the main categories on earlier rows of this file (a later row may use one as its parent). */
+  earlierCategories: Set<string>;
 }
 
 const split = (s: string | undefined) => (s ?? '').split(/[;,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -363,14 +372,26 @@ const IMPORTS: Record<ImportEntity, ImportSpec> = {
     },
   },
   categories: {
-    headers: ['Name'],
-    build: async (r) => {
+    headers: ['Name', 'Main category'],
+    aliases: { 'parent category': 'Main category', parent: 'Main category' },
+    build: async (r, refs) => {
       const name = (r['Name'] ?? '').trim();
       if (!name || name.length > 80) throw bad('Name', 'required, at most 80 characters');
-      return name;
+      const parent = (r['Main category'] ?? '').trim();
+      if (!parent) {
+        refs.earlierCategories.add(normalizeName(name));
+      } else if (!refs.earlierCategories.has(normalizeName(parent)) && !(await findCategoryByNormalizedName(refs.db, normalizeName(parent)))) {
+        throw bad('Main category', `"${parent}" does not exist; add it first or on an earlier row`);
+      }
+      return { name, parent };
     },
     create: async (req, input) => {
-      await runCommand(req, (ctx) => createCategory(ctx, input as string));
+      const { name, parent } = input as { name: string; parent: string };
+      await runCommand(req, async (ctx) => {
+        const row = parent ? await findCategoryByNormalizedName(ctx.tx, normalizeName(parent)) : null;
+        if (parent && !row) throw bad('Main category', `"${parent}" does not exist`);
+        return createCategory(ctx, name, row?.id ?? null);
+      });
     },
   },
   targets: {
@@ -459,6 +480,7 @@ export async function importList(req: Request, entity: ImportEntity, file: Buffe
   const emailCache = new Map<string, string>();
   const refs: Refs = {
     db: pool,
+    earlierCategories: new Set(),
     employeeByEmail: async (email) => {
       const e = (email ?? '').trim().toLowerCase();
       if (!e) throw bad('Email', 'required');
@@ -524,7 +546,7 @@ async function versionOf(table: string, id: string): Promise<number> {
 export async function bulkAction(req: Request, entity: BulkEntity, ids: string[], action: string, reason?: string): Promise<BulkReport> {
   if (!BULK_ACTIONS[entity].includes(action)) throw new HttpError(400, 'VALIDATION_ERROR', `Unknown action "${action}" for ${entity}`);
   const report: BulkReport = { total: ids.length, ok: 0, failed: 0, results: [] };
-  for (const id of [...new Set(ids)]) {
+  for (const id of entity === 'categories' ? await categoryOrder(ids, action) : new Set(ids)) {
     try {
       await runOne(req, entity, id, action, reason);
       report.ok++;
@@ -535,6 +557,14 @@ export async function bulkAction(req: Request, entity: BulkEntity, ids: string[]
     }
   }
   return report;
+}
+
+/** Sub-categories first when deactivating, main ones first when reactivating, so a whole family can go in one selection. */
+async function categoryOrder(ids: string[], action: string): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>('SELECT id FROM categories WHERE id = ANY($1::uuid[]) AND parent_id IS NOT NULL', [ids]);
+  const subs = new Set(rows.map((r) => r.id));
+  const main = [...new Set(ids)].filter((id) => !subs.has(id));
+  return action === 'deactivate' ? [...subs, ...main] : [...main, ...subs];
 }
 
 async function runOne(req: Request, entity: BulkEntity, id: string, action: string, reason?: string): Promise<void> {
@@ -574,14 +604,18 @@ async function runOne(req: Request, entity: BulkEntity, id: string, action: stri
 
 /** Categories had no way back (2026-11-24): reactivating keeps the name unique among active categories. */
 export async function reactivateCategory(ctx: Parameters<Parameters<typeof runCommand>[1]>[0], id: string, version: number): Promise<void> {
-  const { rows } = await ctx.tx.query<{ is_active: boolean; version: number; normalized_name: string }>(
-    'SELECT is_active, version, normalized_name FROM categories WHERE id = $1 FOR UPDATE',
+  const { rows } = await ctx.tx.query<{ is_active: boolean; version: number; normalized_name: string; parent_id: string | null }>(
+    'SELECT is_active, version, normalized_name, parent_id FROM categories WHERE id = $1 FOR UPDATE',
     [id]
   );
   const cat = rows[0];
   if (!cat) throw new HttpError(404, 'NOT_FOUND', 'Category not found');
   if (cat.version !== version) throw new HttpError(409, 'VERSION_CONFLICT', 'Changed by someone else; try again');
   if (cat.is_active) return;
+  if (cat.parent_id) {
+    const parent = await ctx.tx.query<{ is_active: boolean }>('SELECT is_active FROM categories WHERE id = $1 FOR UPDATE', [cat.parent_id]);
+    if (!parent.rows[0]?.is_active) throw new HttpError(422, 'RULE_VIOLATION', 'Its main category is inactive. Reactivate that one first');
+  }
   const clash = await ctx.tx.query('SELECT 1 FROM categories WHERE normalized_name = $1 AND is_active AND id <> $2', [cat.normalized_name, id]);
   if (clash.rowCount) throw new HttpError(409, 'CONFLICT_DUPLICATE', 'An active category already has this name');
   await ctx.tx.query('UPDATE categories SET is_active = true, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1', [id]);

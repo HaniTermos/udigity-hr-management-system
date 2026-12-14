@@ -54,6 +54,8 @@ export interface BusinessRow {
   /** Second line under the name, e.g. `Downtown branch`. */
   branch: string | null;
   category: string;
+  /** Main category name when `category` is a sub-category. */
+  categoryParent: string | null;
   categoryId: string;
   /** `false` when the business still carries a deactivated category. */
   categoryActive: boolean;
@@ -96,7 +98,7 @@ export interface BusinessPage extends Page<BusinessRow> {
   /** Counted after access filtering. */
   counts: { correctionRequested: number };
   /** Filter options for the selects (visible creators only). */
-  facets: { categories: string[]; creators: string[] };
+  facets: { categories: string[]; categoryParents: Record<string, string>; creators: string[] };
 }
 
 export function listBusinesses(q: BusinessQuery = {}): Promise<BusinessPage> {
@@ -302,22 +304,31 @@ export interface CategoryRow {
   active: boolean;
   /** "Other" (OI-21): cannot be renamed or deactivated. */
   system: boolean;
+  /** The main category, or null when this is one. */
+  parentId: string | null;
+  parentName: string | null;
   lastChangedBy: string | null;
   lastChangedAt: IsoDateTime;
   version: number;
 }
 
 export async function listCategories(): Promise<CategoryRow[]> {
-  const res = await api.get<Page<CategoryRow>>(businessesPaths.categories, { query: { pageSize: 100 } });
-  return res.items;
+  // Every page: with sub-categories the list can pass the server's 100-row page.
+  const items: CategoryRow[] = [];
+  for (let page = 1; ; page++) {
+    const res = await api.get<Page<CategoryRow>>(businessesPaths.categories, { query: { page, pageSize: 100 } });
+    items.push(...res.items);
+    if (res.items.length === 0 || items.length >= res.total) return items;
+  }
 }
 
-export function createCategory(name: string): Promise<CategoryRow> {
-  return api.post<CategoryRow>(businessesPaths.categories, { name });
+/** `parentId`: the main category to put it under; null = a main category. */
+export function createCategory(name: string, parentId: string | null): Promise<CategoryRow> {
+  return api.post<CategoryRow>(businessesPaths.categories, { name, parentId });
 }
 
-export function renameCategory(id: string, name: string, version: number): Promise<CategoryRow> {
-  return api.patch<CategoryRow>(businessesPaths.category(id), { name, version });
+export function updateCategory(id: string, input: { name: string; parentId: string | null; version: number }): Promise<CategoryRow> {
+  return api.patch<CategoryRow>(businessesPaths.category(id), input);
 }
 
 /** Deactivate only (CR-1). Deactivating "Other" answers 422 `RULE_VIOLATION`. */

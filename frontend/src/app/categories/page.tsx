@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '@/components/layout/AppShell';
 import { ACTIONS } from '@/lib/actions';
 import { ApiError } from '@/lib/api/client';
-import { createCategory, deactivateCategory, renameCategory, type CategoryRow } from '@/lib/api/businesses';
+import { createCategory, deactivateCategory, updateCategory, type CategoryRow } from '@/lib/api/businesses';
 import { Button } from '@/components/ui/Button';
 import { NoticeAccess } from '@/components/ui/NoticeAccess';
 import { SearchInput, Select } from '@/components/ui/Input';
@@ -53,6 +53,7 @@ function CategoriesContent() {
   const canAny = canManage || canAdd || allowed(ACTIONS.categoryDeactivate);
   const { data, error, isLoading, mutate } = useCategories();
 
+  const [addParent, setAddParent] = useState('');
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string>();
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -66,7 +67,8 @@ function CategoriesContent() {
   const canBulk = allowed(ACTIONS.dataBulk);
   const shownRows = (data ?? []).filter(
     (c) =>
-      (!nameQ.trim() || c.name.toLowerCase().includes(nameQ.trim().toLowerCase())) &&
+      // Searching a main category also shows its sub-categories.
+      (!nameQ.trim() || [c.name, c.parentName ?? ''].some((n) => n.toLowerCase().includes(nameQ.trim().toLowerCase()))) &&
       (statusF === '' || (statusF === 'active' ? c.active : !c.active)),
   );
   const selection = useRowSelection(shownRows.filter((c) => !c.system).map((c) => c.id));
@@ -84,19 +86,19 @@ function CategoriesContent() {
 
   const fieldMessage = (err: unknown, fallback: string) => {
     if (err instanceof ApiError) {
-      const named = err.fieldErrors.name?.[0];
+      const named = err.fieldErrors.name?.[0] ?? err.fieldErrors.parentId?.[0];
       return named ?? err.message;
     }
     return fallback;
   };
 
-  const handleAdd = async (name: string) => {
+  const handleAdd = async (name: string, parentId: string | null) => {
     setAdding(true);
     setAddError(undefined);
     try {
-      await createCategory(name);
+      await createCategory(name, parentId);
       await mutate();
-      toast.show({ tone: 'success', title: 'Category added', body: name });
+      toast.show({ tone: 'success', title: parentId ? 'Sub-category added' : 'Category added', body: name });
       return true;
     } catch (err) {
       setAddError(
@@ -110,17 +112,17 @@ function CategoriesContent() {
     }
   };
 
-  const handleRename = async (id: string, name: string) => {
+  const handleRename = async (id: string, name: string, parentId: string | null) => {
     const row = data?.find((c) => c.id === id);
     setRenameSaving(true);
     setRenameError(undefined);
     try {
-      await renameCategory(id, name, row?.version ?? 1);
+      await updateCategory(id, { name, parentId, version: row?.version ?? 1 });
       await mutate();
       setRenamingId(null);
-      toast.show({ tone: 'success', title: 'Category renamed', body: name });
+      toast.show({ tone: 'success', title: 'Category saved', body: name });
     } catch (err) {
-      setRenameError(fieldMessage(err, 'We could not rename this category. Try again.'));
+      setRenameError(fieldMessage(err, 'We could not save this category. Try again.'));
     } finally {
       setRenameSaving(false);
     }
@@ -135,7 +137,7 @@ function CategoriesContent() {
       setRemoving(null);
       toast.show({ tone: 'success', title: 'Category deactivated', body: row.name });
     } catch (err) {
-      setRemoveError(err instanceof ApiError && err.code === 'RULE_VIOLATION' ? 'This category cannot be removed.' : fieldMessage(err, 'That did not go through.'));
+      setRemoveError(fieldMessage(err, 'That did not go through.'));
     } finally {
       setRemoveBusy(false);
     }
@@ -148,7 +150,7 @@ function CategoriesContent() {
     <div className="space-y-4 max-w-[1200px] mx-auto">
       <PageHeader
         title="Categories"
-        subtitle={canManage ? 'Businesses pick one category from this list. Names are unique, including inactive ones.' : 'Businesses pick one category from this list. You see active categories only.'}
+        subtitle={canManage ? 'Businesses pick one main category or sub-category from this list. Names are unique, including inactive ones.' : 'Businesses pick one category from this list. You see active categories only.'}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
@@ -203,6 +205,16 @@ function CategoriesContent() {
             selection={canBulk ? selection : undefined}
             onReactivate={canBulk ? (row) => void reactivate(row) : undefined}
             rows={shownRows}
+            all={data ?? []}
+            onAddSub={
+              canAdd
+                ? (row) => {
+                    setAddError(undefined);
+                    setAddParent(row.id);
+                    document.getElementById('new-category-name')?.focus();
+                  }
+                : undefined
+            }
             loading={isLoading}
             error={error ? <ErrorState error={error} onRetry={() => mutate()} /> : undefined}
             canManage={canManage}
@@ -230,7 +242,9 @@ function CategoriesContent() {
         <div className="flex flex-col gap-4">
           {canAdd && (
           <AddCategoryCard
-            existing={(data ?? []).map((c) => c.name)}
+            rows={data ?? []}
+            parentId={addParent}
+            onParentChange={setAddParent}
             saving={adding}
             serverError={addError}
             onEdit={() => setAddError(undefined)}
@@ -242,6 +256,7 @@ function CategoriesContent() {
 
       <RemoveCategoryDialog
         category={removing}
+        activeSubs={removing ? (data ?? []).filter((c) => c.active && c.parentId === removing.id).length : 0}
         busy={removeBusy}
         error={removeError}
         onClose={() => setRemoving(null)}

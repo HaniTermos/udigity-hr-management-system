@@ -13,6 +13,7 @@ import { emptyFormValues, mapServerErrors, phoneKeyForMatch, toInput, type Busin
 import { DuplicateBlockedDialog, SimilarNameDialog, type DuplicateReviewProbe } from '@/components/businesses/DuplicateBlocked';
 import { describeSaveError } from '@/components/businesses/saveErrors';
 import { PageHeader } from '@/components/businesses/PageHeader';
+import { categoryChoices } from '@/components/businesses/categoryTree';
 import { useBusinessAccess, useCategories } from '@/components/businesses/hooks';
 import { ErrorState } from '@/components/businesses/AsyncState';
 import { useUnsavedChangesGuard } from '@/components/businesses/useUnsavedChangesGuard';
@@ -102,7 +103,7 @@ function CreateBusiness() {
         <BusinessForm
           initial={initial}
           formKey="create"
-          categories={(categories ?? []).filter((c) => c.active).map((c) => ({ id: c.id, name: c.name }))}
+          categories={categoryChoices(categories)}
           submitLabel="Save business"
           footerNote="The system records who created and last updated this business when you save."
           status={

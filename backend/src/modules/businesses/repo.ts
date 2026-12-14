@@ -39,6 +39,8 @@ export interface BusinessDbRow {
   category_id: string;
   category: string;
   category_active: boolean;
+  /** Main category when the business sits in a sub-category. */
+  category_parent: string | null;
   website: string | null;
   notes: string | null;
   created_by: string;
@@ -60,7 +62,7 @@ export function businessSelect(extraCols: string[] = []): string {
   const extra = extraCols.length ? `, ${extraCols.join(', ')}` : '';
   return `
     SELECT b.id, b.name, b.branch, b.normalized_name, b.normalized_branch, b.category_id,
-           c.name AS category, c.is_active AS category_active,
+           c.name AS category, c.is_active AS category_active, cp.name AS category_parent,
            b.website, b.notes, b.created_by, ce.full_name AS created_by_name, b.created_at, b.updated_at,
            b.updated_by, ue.full_name AS updated_by_name, b.archived_at, b.version,
            COALESCE((SELECT json_agg(json_build_object('id', p.id, 'countryCode', p.country_code, 'number', p.number,
@@ -76,6 +78,7 @@ export function businessSelect(extraCols: string[] = []): string {
            (SELECT af.has_open_correction FROM access_facts af WHERE af.business_id = b.id) AS has_open_correction${extra}
       FROM businesses b
       JOIN categories c ON c.id = b.category_id
+      LEFT JOIN categories cp ON cp.id = c.parent_id
       LEFT JOIN employees ce ON ce.id = b.created_by
       LEFT JOIN employees ue ON ue.id = b.updated_by`;
 }
@@ -415,13 +418,17 @@ export interface CategoryDbRow {
   updated_at: Date;
   version: number;
   business_count: number;
+  parent_id: string | null;
+  parent_name: string | null;
 }
 
 export async function findCategory(db: Queryable, id: string, forUpdate = false): Promise<CategoryDbRow | null> {
   const { rows } = await db.query<CategoryDbRow>(
     `SELECT c.id, c.name, c.normalized_name, c.is_active, c.is_system, e.full_name AS updated_by_name, c.updated_at, c.version,
+            c.parent_id, cp.name AS parent_name,
             (SELECT count(*)::int FROM businesses b WHERE b.category_id = c.id) AS business_count
        FROM categories c LEFT JOIN employees e ON e.id = COALESCE(c.updated_by, c.created_by)
+            LEFT JOIN categories cp ON cp.id = c.parent_id
       WHERE c.id = $1 ${forUpdate ? 'FOR UPDATE OF c' : ''}`,
     [id]
   );
@@ -448,36 +455,54 @@ export async function listCategories(
   const offset = p.add((opts.page - 1) * opts.pageSize);
   const { rows } = await db.query<CategoryDbRow>(
     `SELECT c.id, c.name, c.normalized_name, c.is_active, c.is_system, e.full_name AS updated_by_name, c.updated_at, c.version,
+            c.parent_id, cp.name AS parent_name,
             (SELECT count(*)::int FROM businesses b WHERE b.category_id = c.id AND ${opts.countScope}) AS business_count
        FROM categories c LEFT JOIN employees e ON e.id = COALESCE(c.updated_by, c.created_by)
+            LEFT JOIN categories cp ON cp.id = c.parent_id
       WHERE ${where}
-      ORDER BY c.is_system ASC, lower(c.name) ASC
+      ORDER BY c.is_system ASC, lower(c.name) ASC, c.id
       LIMIT ${limit} OFFSET ${offset}`,
     p.values
   );
   return { rows, total: count[0].n };
 }
 
-export async function insertCategory(db: Queryable, name: string, normalizedName: string, actorId: string): Promise<string> {
+/** Sub-categories of a main category. */
+export async function countSubCategories(db: Queryable, id: string, activeOnly = false): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM categories WHERE parent_id = $1 ${activeOnly ? 'AND is_active' : ''}`,
+    [id]
+  );
+  return rows[0].n;
+}
+
+export async function insertCategory(
+  db: Queryable,
+  name: string,
+  normalizedName: string,
+  actorId: string,
+  parentId: string | null = null
+): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO categories (name, normalized_name, created_by, updated_by) VALUES ($1, $2, $3, $3) RETURNING id`,
-    [name, normalizedName, actorId]
+    `INSERT INTO categories (name, normalized_name, created_by, updated_by, parent_id) VALUES ($1, $2, $3, $3, $4) RETURNING id`,
+    [name, normalizedName, actorId, parentId]
   );
   return rows[0].id;
 }
 
-export async function renameCategory(
+export async function updateCategory(
   db: Queryable,
   id: string,
   version: number,
   name: string,
   normalizedName: string,
+  parentId: string | null,
   actorId: string
 ): Promise<number | null> {
   const { rows } = await db.query<{ version: number }>(
-    `UPDATE categories SET name = $3, normalized_name = $4, updated_by = $5, version = version + 1, updated_at = now()
+    `UPDATE categories SET name = $3, normalized_name = $4, updated_by = $5, parent_id = $6, version = version + 1, updated_at = now()
       WHERE id = $1 AND version = $2 RETURNING version`,
-    [id, version, name, normalizedName, actorId]
+    [id, version, name, normalizedName, actorId, parentId]
   );
   return rows[0]?.version ?? null;
 }
@@ -509,7 +534,7 @@ export function escapeLike(s: string): string {
 // ---------------------------------------------------------------------------------------------
 
 export interface ListSql {
-  /** Predicates over aliases b / c / ce, ANDed. Includes the access scope. */
+  /** Predicates over aliases b / c / cp (main category) / ce, ANDed. Includes the access scope. */
   where: string[];
   /** Extra predicate for the `flag` filter (not applied to `counts`/`facets`). */
   flagWhere: string | null;
@@ -521,12 +546,17 @@ export interface ListSql {
   extraCols: (p: SqlParams) => string[];
 }
 
-const FROM_LIST = `FROM businesses b JOIN categories c ON c.id = b.category_id LEFT JOIN employees ce ON ce.id = b.created_by`;
+export interface CategoryFacet {
+  name: string;
+  parent: string | null;
+}
+
+const FROM_LIST = `FROM businesses b JOIN categories c ON c.id = b.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN employees ce ON ce.id = b.created_by`;
 
 export async function listBusinessRows(
   db: Queryable,
   q: ListSql
-): Promise<{ rows: BusinessDbRow[]; total: number; correctionRequested: number; categories: string[]; creators: string[] }> {
+): Promise<{ rows: BusinessDbRow[]; total: number; correctionRequested: number; categories: CategoryFacet[]; creators: string[] }> {
   const base = q.where.length ? q.where.join(' AND ') : 'TRUE';
   const all = q.flagWhere ? `${base} AND ${q.flagWhere}` : base;
   const p = q.params;
@@ -536,8 +566,12 @@ export async function listBusinessRows(
               WHERE ${base} AND EXISTS (SELECT 1 FROM access_facts afc WHERE afc.business_id = b.id AND afc.has_open_correction)) AS corr`,
     p.values
   );
-  const { rows: facets } = await db.query<{ categories: string[] | null; creators: string[] | null }>(
-    `SELECT (SELECT array_agg(DISTINCT c.name ORDER BY c.name) ${FROM_LIST} WHERE ${base}) AS categories,
+  const { rows: facets } = await db.query<{ categories: CategoryFacet[] | null; creators: string[] | null }>(
+    // Each category in use, plus the main category of a used sub-category (so it can be filtered on as a whole).
+    `WITH used AS (SELECT DISTINCT c.name, cp.name AS parent ${FROM_LIST} WHERE ${base}),
+          opts AS (SELECT name, parent FROM used UNION SELECT parent, NULL FROM used WHERE parent IS NOT NULL)
+     SELECT (SELECT json_agg(json_build_object('name', name, 'parent', parent)
+                             ORDER BY lower(COALESCE(parent, name)), parent IS NOT NULL, lower(name)) FROM opts) AS categories,
             (SELECT array_agg(DISTINCT ce.full_name ORDER BY ce.full_name) ${FROM_LIST} WHERE ${base} AND ce.full_name IS NOT NULL) AS creators`,
     p.values
   );
