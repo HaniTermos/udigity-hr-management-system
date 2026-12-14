@@ -18,6 +18,15 @@ export function inTreeOrder(rows: CategoryRow[], direction: 1 | -1 = 1): Categor
 export const categoryChoices = (rows: CategoryRow[] | undefined) =>
   inTreeOrder((rows ?? []).filter((c) => c.active)).map((c) => ({ id: c.id, name: categoryPath(c.name, c.parentName) }));
 
+/** Why a new name is refused, or undefined when it is free. Inactive categories keep their name. */
+export function nameClash(rows: CategoryRow[], name: string): string | undefined {
+  const other = rows.find((r) => r.name.toLowerCase() === name.trim().toLowerCase());
+  if (!other) return undefined;
+  return other.active
+    ? 'A category with this name already exists.'
+    : 'An inactive category has this name. Delete or rename it first.';
+}
+
 /** Categories that may hold sub-categories: active main ones, except "Other". */
 export const parentChoices = (rows: CategoryRow[], exceptId?: string) =>
   inTreeOrder(rows.filter((c) => c.active && !c.system && !c.parentId && c.id !== exceptId));

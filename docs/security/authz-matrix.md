@@ -173,7 +173,7 @@ Context-limited items never appear in general business search (Table RT rule 4).
 | Action | O | DE | CC | DV | Notes |
 |---|---|---|---|---|---|
 | `category.list` | Y | Y | Y | Y | Active categories only for non-Owners |
-| `category.create`, `category.rename`, `category.deactivate` | Y | N | N | N | **DEMO** flag CA-A/CA-B (DEC-015). Deactivate only (CR-1) |
+| `category.create`, `category.rename`, `category.deactivate` | Y | N | N | N | **DEMO** flag CA-A/CA-B (DEC-015). Deactivate, or delete after moving its businesses (Owner 2026-12-14; uses `category.deactivate`) |
 
 ### 3.6 Data-correction requests
 

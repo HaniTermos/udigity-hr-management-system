@@ -8,14 +8,13 @@ import { Input, Select } from '@/components/ui/Input';
 import { StateView } from '@/components/ui/State';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { ListSkeleton } from './AsyncState';
-import { inTreeOrder, parentChoices } from './categoryTree';
+import { inTreeOrder, nameClash, parentChoices } from './categoryTree';
 import { formatDay } from './format';
 import { RowCheckbox, SelectAllCheckbox, type RowSelection } from '@/components/datatools/BulkBar';
 
 function EditCell({
   row,
   all,
-  taken,
   saving,
   error,
   onSave,
@@ -23,7 +22,6 @@ function EditCell({
 }: {
   row: CategoryRow;
   all: CategoryRow[];
-  taken: (name: string) => boolean;
   saving: boolean;
   error?: string;
   onSave: (name: string, parentId: string | null) => void;
@@ -35,8 +33,8 @@ function EditCell({
   const parents = parentChoices(all, row.id);
   const trimmed = name.trim();
   const changed = trimmed !== row.name || parentId !== (row.parentId ?? '');
-  const clash = trimmed.toLowerCase() !== row.name.toLowerCase() && taken(trimmed);
-  const message = error ?? (clash ? 'A category with this name already exists.' : undefined);
+  const clash = trimmed ? nameClash(all.filter((c) => c.id !== row.id), trimmed) : undefined;
+  const message = clash ?? error;
   return (
     <form
       className="flex flex-wrap items-start gap-2 py-2"
@@ -66,7 +64,7 @@ function EditCell({
         ]}
         wrapperClassName="flex-1"
       />
-      <Button type="submit" size="sm" className="mt-1" isLoading={saving} disabled={!trimmed || clash || !changed}>
+      <Button type="submit" size="sm" className="mt-1" isLoading={saving} disabled={!trimmed || !!clash || !changed}>
         Save
       </Button>
       <Button type="button" size="sm" variant="ghost" className="mt-1" onClick={onCancel} disabled={saving}>
@@ -76,7 +74,7 @@ function EditCell({
   );
 }
 
-/** SCR-DE-007 category table: main categories with their sub-categories under them; Edit / Add sub-category / Remove… (Owner). */
+/** SCR-DE-007 category table: main categories with their sub-categories under them; Edit / Add sub-category / Delete… (Owner). */
 export function CategoryTable({
   rows,
   all,
@@ -89,7 +87,7 @@ export function CategoryTable({
   onStartRename,
   onCancelRename,
   onRename,
-  onRemove,
+  onDelete,
   onAddSub,
   onReactivate,
   selection,
@@ -106,7 +104,7 @@ export function CategoryTable({
   onStartRename: (id: string) => void;
   onCancelRename: () => void;
   onRename: (id: string, name: string, parentId: string | null) => void;
-  onRemove: (row: CategoryRow) => void;
+  onDelete: (row: CategoryRow) => void;
   /** Start a new sub-category under this main category. */
   onAddSub?: (row: CategoryRow) => void;
   /** Owner: bring an inactive category back (data tools). */
@@ -118,7 +116,6 @@ export function CategoryTable({
   const sorted = inTreeOrder(rows, order === 'ascending' ? 1 : -1);
   const shown = new Set(rows.map((r) => r.id));
   const inSubs = (id: string) => all.reduce((n, c) => (c.parentId === id ? n + c.businessCount : n), 0);
-  const taken = (name: string) => all.some((r) => r.name.toLowerCase() === name.toLowerCase());
 
   return (
     <div className="w-full overflow-hidden rounded-xl border border-border-default bg-surface-default">
@@ -153,7 +150,6 @@ export function CategoryTable({
                     <EditCell
                       row={c}
                       all={all}
-                      taken={taken}
                       saving={renameSaving}
                       error={renameError}
                       onSave={(name, parentId) => onRename(c.id, name, parentId)}
@@ -203,9 +199,9 @@ export function CategoryTable({
                           Reactivate
                         </Button>
                       )}
-                      {c.active && !c.system && (
-                        <Button variant="link" onClick={() => onRemove(c)} aria-label={`Remove ${c.name}…`}>
-                          Remove…
+                      {!c.system && (
+                        <Button variant="link" onClick={() => onDelete(c)} aria-label={`Delete ${c.name}…`}>
+                          Delete…
                         </Button>
                       )}
                     </div>

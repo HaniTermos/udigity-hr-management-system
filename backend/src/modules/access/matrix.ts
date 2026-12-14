@@ -125,7 +125,7 @@ export const AUTHZ_MATRIX: Readonly<Record<string, MatrixRow>> = Object.freeze({
   'category.list': row('3.5', ALL, 'Active categories only for non-Owners'),
   'category.create': row('3.5', [O], 'DEMO DEC-015', true),
   'category.rename': row('3.5', [O], 'DEMO DEC-015', true),
-  'category.deactivate': row('3.5', [O], 'Deactivate only (CR-1)', true),
+  'category.deactivate': row('3.5', [O], 'Deactivate, or delete after moving its businesses (Owner 2026-12-14)', true),
 
   // §3.6 data-correction requests
   'correction.submit': row('3.6', [O, CC, DV], 'Business check passes; DE edits directly (OI-24)'),

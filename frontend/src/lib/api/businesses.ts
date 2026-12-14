@@ -19,6 +19,7 @@ export const businessesPaths = {
   categories: '/api/categories',
   category: (id: string) => `/api/categories/${id}`,
   categoryDeactivate: (id: string) => `/api/categories/${id}/deactivate`,
+  categoryDelete: (id: string) => `/api/categories/${id}/delete`,
   search: '/api/search',
 } as const;
 
@@ -331,7 +332,12 @@ export function updateCategory(id: string, input: { name: string; parentId: stri
   return api.patch<CategoryRow>(businessesPaths.category(id), input);
 }
 
-/** Deactivate only (CR-1). Deactivating "Other" answers 422 `RULE_VIOLATION`. */
+/** Delete for good. `moveToId` takes over its businesses; required when there are any. */
+export function deleteCategory(id: string, version: number, moveToId: string | null): Promise<{ moved: number }> {
+  return api.post<{ moved: number }>(businessesPaths.categoryDelete(id), { version, moveToId });
+}
+
+/** Keeps the category on its businesses. Deactivating "Other" answers 422 `RULE_VIOLATION`. */
 export function deactivateCategory(id: string, version: number): Promise<CategoryRow> {
   return api.post<CategoryRow>(businessesPaths.categoryDeactivate(id), { version });
 }

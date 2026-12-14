@@ -163,6 +163,8 @@ export const CategoryCreateSchema = z
 /** `parentId`: null = make it a main category, absent = keep the current one. */
 export const CategoryUpdateSchema = CategoryCreateSchema.extend({ version: z.number().int().min(1) }).strict();
 export const CategoryVersionSchema = z.object({ version: z.number().int().min(1) }).strict();
+/** `moveToId`: the category that takes over the businesses. Required when there are any. */
+export const CategoryDeleteSchema = CategoryVersionSchema.extend({ moveToId: safeString().uuid().nullable().optional() }).strict();
 
 export type CreateBusinessInput = z.infer<typeof CreateBusinessSchema>;
 export type UpdateBusinessInput = z.infer<typeof UpdateBusinessSchema>;

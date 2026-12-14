@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '@/components/layout/AppShell';
 import { ACTIONS } from '@/lib/actions';
 import { ApiError } from '@/lib/api/client';
-import { createCategory, deactivateCategory, updateCategory, type CategoryRow } from '@/lib/api/businesses';
+import { createCategory, deactivateCategory, deleteCategory, updateCategory, type CategoryRow } from '@/lib/api/businesses';
 import { Button } from '@/components/ui/Button';
 import { NoticeAccess } from '@/components/ui/NoticeAccess';
 import { SearchInput, Select } from '@/components/ui/Input';
@@ -16,7 +16,7 @@ import { ExportButton } from '@/components/datatools/ExportButton';
 import { ImportButton } from '@/components/datatools/ImportButton';
 import { runBulk } from '@/lib/api/datatools';
 import { ErrorState } from '@/components/businesses/AsyncState';
-import { AddCategoryCard, RemoveCategoryDialog } from '@/components/businesses/CategoryPanels';
+import { AddCategoryCard, DeleteCategoryDialog } from '@/components/businesses/CategoryPanels';
 import { CategoryTable } from '@/components/businesses/CategoryTable';
 import { useBusinessAccess, useCategories } from '@/components/businesses/hooks';
 import { PageHeader } from '@/components/businesses/PageHeader';
@@ -86,7 +86,7 @@ function CategoriesContent() {
 
   const fieldMessage = (err: unknown, fallback: string) => {
     if (err instanceof ApiError) {
-      const named = err.fieldErrors.name?.[0] ?? err.fieldErrors.parentId?.[0];
+      const named = err.fieldErrors.name?.[0] ?? err.fieldErrors.parentId?.[0] ?? err.fieldErrors.moveToId?.[0];
       return named ?? err.message;
     }
     return fallback;
@@ -125,6 +125,28 @@ function CategoriesContent() {
       setRenameError(fieldMessage(err, 'We could not save this category. Try again.'));
     } finally {
       setRenameSaving(false);
+    }
+  };
+
+  const handleDelete = async (row: CategoryRow, moveToId: string | null) => {
+    setRemoveBusy(true);
+    setRemoveError(undefined);
+    try {
+      const { moved } = await deleteCategory(row.id, row.version, moveToId);
+      if (addParent === row.id) setAddParent('');
+      await mutate();
+      setRemoving(null);
+      toast.show({
+        tone: 'success',
+        title: `${row.name} deleted`,
+        body: moved ? `${moved} ${moved === 1 ? 'business' : 'businesses'} moved to ${data?.find((c) => c.id === moveToId)?.name ?? 'the new category'}` : undefined,
+      });
+    } catch (err) {
+      // Counts or versions may be out of date: reload so the dialog shows the current state.
+      await mutate();
+      setRemoveError(fieldMessage(err, 'That did not go through.'));
+    } finally {
+      setRemoveBusy(false);
     }
   };
 
@@ -227,14 +249,14 @@ function CategoriesContent() {
             }}
             onCancelRename={() => setRenamingId(null)}
             onRename={handleRename}
-            onRemove={(row) => {
+            onDelete={(row) => {
               setRemoveError(undefined);
               setRemoving(row);
             }}
           />
           {canManage && (
             <p className="flex flex-wrap items-center gap-2 text-[13px] leading-[18px] text-text-secondary">
-              <span>Remove… deactivates a category and keeps it on existing businesses.</span>
+              <span>Delete… removes a category for good. If it has businesses, you choose where to move them first.</span>
             </p>
           )}
         </div>
@@ -254,14 +276,18 @@ function CategoriesContent() {
         </div>
       </div>
 
-      <RemoveCategoryDialog
-        category={removing}
-        activeSubs={removing ? (data ?? []).filter((c) => c.active && c.parentId === removing.id).length : 0}
-        busy={removeBusy}
-        error={removeError}
-        onClose={() => setRemoving(null)}
-        onDeactivate={handleDeactivate}
-      />
+      {removing && (
+        <DeleteCategoryDialog
+          key={removing.id}
+          category={data?.find((c) => c.id === removing.id) ?? removing}
+          rows={data ?? []}
+          busy={removeBusy}
+          error={removeError}
+          onClose={() => setRemoving(null)}
+          onDelete={handleDelete}
+          onDeactivate={handleDeactivate}
+        />
+      )}
     </div>
   );
 }

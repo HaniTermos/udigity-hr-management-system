@@ -516,6 +516,37 @@ export async function deactivateCategory(db: Queryable, id: string, version: num
   return rows[0]?.version ?? null;
 }
 
+/**
+ * Move every business of a category (archived ones too) to another one, with one history row each.
+ * The caller holds the row locks on both categories. Returns how many were moved.
+ */
+export async function moveCategoryBusinesses(
+  db: Queryable,
+  from: { id: string; name: string },
+  to: { id: string; name: string },
+  actorId: string,
+  requestId: string | null
+): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    `WITH moved AS (
+       UPDATE businesses SET category_id = $2, updated_by = $3, updated_at = now(), version = version + 1
+        WHERE category_id = $1 RETURNING id
+     ), history AS (
+       INSERT INTO business_edit_history (business_id, change_kind, field, before_value, after_value, changed_by, request_id)
+       SELECT id, 'updated', 'category', $4::jsonb, $5::jsonb, $3, $6 FROM moved RETURNING 1
+     )
+     SELECT count(*)::int AS n FROM history`,
+    [from.id, to.id, actorId, JSON.stringify(from.name), JSON.stringify(to.name), requestId]
+  );
+  return rows[0].n;
+}
+
+/** False when something still uses it (migration 999_staff_zzzzzzz: the app role has no DELETE on categories). */
+export async function deleteCategory(db: Queryable, id: string): Promise<boolean> {
+  const { rows } = await db.query<{ ok: boolean }>('SELECT udigity_delete_category($1) AS ok', [id]);
+  return rows[0].ok;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------------------------

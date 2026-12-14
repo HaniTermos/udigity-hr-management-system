@@ -1138,3 +1138,35 @@ export async function deactivateCategory(ctx: CommandContext, id: string, versio
   await audit(ctx, { eventName: 'category.deactivated', entityType: 'category', entityId: id, before: { active: true }, after: { active: false } });
   return categoryDto((await repo.findCategory(ctx.tx, id)) as repo.CategoryDbRow);
 }
+
+/**
+ * Delete a category for good. No business is ever deleted: they (archived ones too) move to `moveToId` first, in the
+ * same transaction. The row lock stops a business from being saved into the category meanwhile.
+ */
+export async function deleteCategory(ctx: CommandContext, id: string, version: number, moveToId: string | null): Promise<{ moved: number }> {
+  const row = await repo.findCategory(ctx.tx, id, true);
+  if (!row) throw notFound();
+  if (row.is_system) throw ruleViolation('The "Other" category cannot be deleted', { reason: 'SYSTEM_CATEGORY' });
+  if (row.version !== version) throw versionConflict(row.version, categoryDto(row));
+  if ((await repo.countSubCategories(ctx.tx, id)) > 0) {
+    throw ruleViolation('This category has sub-categories. Delete or move them first.', { reason: 'HAS_SUBCATEGORIES' });
+  }
+  let moved = 0;
+  let target: repo.CategoryDbRow | null = null;
+  if (moveToId) {
+    target = moveToId === id ? null : await repo.findCategory(ctx.tx, moveToId, true);
+    if (!target || !target.is_active) throw validationError({ moveToId: ['Choose another active category'] });
+    moved = await repo.moveCategoryBusinesses(ctx.tx, row, target, actorId(ctx), ctx.requestId);
+  }
+  if (!(await repo.deleteCategory(ctx.tx, id))) {
+    throw ruleViolation('This category has businesses. Choose the category to move them to.', { reason: 'CATEGORY_IN_USE' });
+  }
+  await audit(ctx, {
+    eventName: 'category.deleted',
+    entityType: 'category',
+    entityId: id,
+    before: { name: row.name, parent: row.parent_name, active: row.is_active },
+    payload: { moved, ...(target ? { movedToId: target.id, movedTo: target.name } : {}) },
+  });
+  return { moved };
+}

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { CardSection } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input, Select } from '@/components/ui/Input';
-import { parentChoices } from './categoryTree';
+import { categoryChoices, nameClash, parentChoices } from './categoryTree';
 
 /** Right column of SCR-DE-007: Add category card and the two pending-policy blocks. */
 export function AddCategoryCard({
@@ -30,8 +30,8 @@ export function AddCategoryCard({
 }) {
   const [name, setName] = useState('');
   const trimmed = name.trim();
-  const clash = !!trimmed && rows.some((r) => r.name.toLowerCase() === trimmed.toLowerCase());
-  const error = clash ? 'A category with this name already exists.' : serverError;
+  const clash = trimmed ? nameClash(rows, trimmed) : undefined;
+  const error = clash ?? serverError;
 
   return (
     <CardSection title="Add category" subtitle="Only the Owner adds, renames and deactivates categories.">
@@ -79,7 +79,7 @@ export function AddCategoryCard({
           >
             Clear
           </Button>
-          <Button type="submit" isLoading={saving} disabled={!trimmed || clash}>
+          <Button type="submit" isLoading={saving} disabled={!trimmed || !!clash}>
             {parentId ? 'Add sub-category' : 'Add category'}
           </Button>
         </div>
@@ -89,54 +89,80 @@ export function AddCategoryCard({
 }
 
 /**
- * "Remove…" opens the removal-rule check; the rule itself is pending. A category in use cannot be removed and has no
- * Remove action. An unused category can only be deactivated (CR-1), shown as a demonstration alternative.
+ * Delete a category. Empty: confirm. With businesses: first choose the category that takes them over. With
+ * sub-categories: those go first. Deactivating (hide it from the pickers, keep it on its businesses) stays possible.
+ * Mount with `key={category.id}` so each opening starts with no choice made.
  */
-export function RemoveCategoryDialog({
+export function DeleteCategoryDialog({
   category,
-  activeSubs,
+  rows,
   busy,
   error,
   onClose,
+  onDelete,
   onDeactivate,
 }: {
-  category: CategoryRow | null;
-  /** Active sub-categories under it: they must be deactivated or moved first. */
-  activeSubs: number;
+  category: CategoryRow;
+  rows: CategoryRow[];
   busy: boolean;
   error?: string;
   onClose: () => void;
+  onDelete: (row: CategoryRow, moveToId: string | null) => void;
   onDeactivate: (row: CategoryRow) => void;
 }) {
-  if (!category) return null;
-  const inUse = category.businessCount > 0 || activeSubs > 0;
+  const [moveTo, setMoveTo] = useState('');
+  const subs = rows.filter((c) => c.parentId === category.id).length;
+  const count = category.businessCount;
+  const businesses = `${count} ${count === 1 ? 'business' : 'businesses'}`;
+  const choices = categoryChoices(rows).filter((c) => c.id !== category.id);
   return (
     <Dialog
       isOpen
       onClose={onClose}
-      title={inUse ? 'In use — cannot remove' : `Deactivate ${category.name}?`}
+      title={`Delete ${category.name}?`}
       description={
-        activeSubs > 0
-          ? `${category.name} has ${activeSubs} active ${activeSubs === 1 ? 'sub-category' : 'sub-categories'}. Remove or move ${activeSubs === 1 ? 'it' : 'them'} first.`
-          : inUse
-          ? `${category.name} is used by ${category.businessCount} ${category.businessCount === 1 ? 'business' : 'businesses'}.`
-          : `${category.name} is not used by any business.`
+        subs > 0
+          ? `${category.name} has ${subs} ${subs === 1 ? 'sub-category' : 'sub-categories'}. Delete ${subs === 1 ? 'it' : 'them'}, or use Edit to move ${subs === 1 ? 'it' : 'them'}, first.`
+          : count > 0
+            ? `${category.name} has ${businesses} (archived ones count too). Choose where to move ${count === 1 ? 'it' : 'them'}. No business is deleted.`
+            : `${category.name} has no businesses. Deleting it cannot be undone.`
       }
       maxWidth="sm"
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            {inUse ? 'Close' : 'Cancel'}
+        subs > 0 ? (
+          <Button variant="secondary" onClick={onClose}>
+            Close
           </Button>
-          {!inUse && (
-            <Button variant="destructive" isLoading={busy} onClick={() => onDeactivate(category)}>
-              Deactivate
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={busy}>
+              Cancel
             </Button>
-          )}
-        </>
+            <Button variant="destructive" isLoading={busy} disabled={count > 0 && !moveTo} onClick={() => onDelete(category, moveTo || null)}>
+              {count > 0 ? 'Move and delete' : 'Delete'}
+            </Button>
+          </>
+        )
       }
     >
       <div className="flex flex-col gap-3">
+        {subs === 0 && count > 0 && (
+          <Select
+            label={`Move ${businesses} to`}
+            required
+            value={moveTo}
+            onChange={(e) => setMoveTo(e.target.value)}
+            options={[{ value: '', label: 'Choose a category' }, ...choices.map((c) => ({ value: c.id, label: c.name }))]}
+          />
+        )}
+        {subs === 0 && category.active && (
+          <p className="text-[13px] leading-[18px] text-text-secondary">
+            Only want to stop using it?{' '}
+            <Button variant="link" onClick={() => onDeactivate(category)} disabled={busy}>
+              Deactivate it instead
+            </Button>
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-[13px] leading-[18px] font-medium text-status-danger-fg">
             {error}

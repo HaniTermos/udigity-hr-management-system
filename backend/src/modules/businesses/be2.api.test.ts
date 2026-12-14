@@ -901,6 +901,52 @@ describe.skipIf(!hasTestDb)('BE2 Increment 3: businesses, categories, search, co
       expect((await call(owner, 'post', '/api/categories', { name: `${uniq()} Late`, parentId: main.id })).status).toBe(400);
     }, 30_000);
 
+    it('delete: empty at once, otherwise its businesses (archived too) move first; nothing else is lost', async () => {
+      const add = async (parentId?: string) =>
+        (await call(owner, 'post', '/api/categories', { name: `${uniq()} Del`, parentId })).body as { id: string; name: string; version: number };
+      const del = (a: Agent, c: { id: string; version: number }, moveToId?: string | null) =>
+        call(a, 'post', `/api/categories/${c.id}/delete`, { version: c.version, moveToId });
+      const exists = async (id: string) => (await query('SELECT 1 FROM categories WHERE id = $1', [id])).rowCount === 1;
+
+      const main = await add();
+      const from = await add(main.id);
+      const to = await add(main.id);
+      const a = await created(de, { category: undefined, categoryId: from.id });
+      const b = await created(de, { category: undefined, categoryId: from.id });
+      await query('UPDATE businesses SET archived_at = now() WHERE id = $1', [b.id]);
+      const total = async () => (await query<{ n: number }>('SELECT count(*)::int AS n FROM businesses')).rows[0].n;
+      const before = await total();
+
+      // Refused: not the Owner, has sub-categories, has businesses and no target, a bad target, an old version.
+      expect((await del(de, from, to.id)).status).toBe(403);
+      expect((await del(owner, main)).status).toBe(422);
+      expect((await del(owner, from)).status).toBe(422);
+      for (const bad of [from.id, randomUUID()]) expect((await del(owner, from, bad)).status).toBe(400);
+      expect((await del(owner, { ...from, version: 99 }, to.id)).status).toBe(409);
+      expect(await exists(from.id)).toBe(true);
+
+      const ok = await del(owner, from, to.id);
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      expect(ok.body).toEqual({ moved: 2 });
+      expect(await exists(from.id)).toBe(false);
+      expect(await total()).toBe(before);
+      const { rows } = await query<{ category_id: string; version: number }>('SELECT category_id, version FROM businesses WHERE id = ANY($1)', [[a.id, b.id]]);
+      expect(rows.map((r) => r.category_id)).toEqual([to.id, to.id]);
+      const hist = await query<{ before_value: string; after_value: string }>(
+        `SELECT before_value, after_value FROM business_edit_history WHERE business_id = $1 AND field = 'category' AND change_kind = 'updated'`,
+        [a.id]
+      );
+      expect(hist.rows).toEqual([{ before_value: from.name, after_value: to.name }]);
+      expect(await auditCount('category.deleted', from.id)).toBe(1);
+
+      // The name is free again, and an empty category needs no target.
+      const again = await call(owner, 'post', '/api/categories', { name: from.name });
+      expect(again.status).toBe(201);
+      expect((await del(owner, again.body)).body).toEqual({ moved: 0 });
+      const other = (await query<{ id: string; version: number }>('SELECT id, version FROM categories WHERE is_system')).rows[0];
+      expect((await del(owner, other, to.id)).status).toBe(422);
+    }, 30_000);
+
     it('"Other" always exists and cannot be deactivated or renamed (OI-21); deactivate is not delete (AC-CAT-003/004)', async () => {
       const list = await call(owner, 'get', '/api/categories?pageSize=100');
       const other = list.body.items.find((i: { system: boolean }) => i.system);

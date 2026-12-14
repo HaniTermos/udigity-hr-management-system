@@ -183,6 +183,17 @@ describe.skipIf(!hasTestDb)('H: D-01/D-02 app paths under a real restricted logi
     expect(hist.body.items.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('category delete with its businesses moved, as the restricted login (no DELETE on categories itself)', async () => {
+    const from = await call(owner, 'post', '/api/categories', { name: `HRR from ${uniq()}` });
+    const to = await call(owner, 'post', '/api/categories', { name: `HRR to ${uniq()}` });
+    const biz = await call(de, 'post', '/api/businesses', { name: `HRR cat ${uniq()}`, categoryId: from.body.id, phones: [phone()], social: [{ platform: 'instagram', handle: `@hrr${uniq()}`, followers: null, lastPost: null }], website: null, confirmSimilar: true });
+    expect(biz.status, JSON.stringify(biz.body)).toBe(201);
+    const gone = await call(owner, 'post', `/api/categories/${from.body.id}/delete`, { version: from.body.version, moveToId: to.body.id });
+    expect(gone.status, JSON.stringify(gone.body)).toBe(200);
+    expect(gone.body.moved).toBe(1);
+    await expect(m.query('DELETE FROM categories WHERE id = $1', [to.body.id])).rejects.toMatchObject({ code: '42501' });
+  });
+
   it('calling → accepted → developer → payment + signature → closure request → Owner verify → project + task, as the restricted login', async () => {
     const c = await call(de, 'post', '/api/businesses', { name: `HRR deal ${uniq()}`, category: 'Other', phones: [phone()], social: [{ platform: 'instagram', handle: `@hrr${uniq()}`, followers: null, lastPost: null }], website: null, confirmSimilar: true });
     expect(c.status).toBe(201);

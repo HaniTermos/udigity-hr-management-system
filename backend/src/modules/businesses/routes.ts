@@ -15,6 +15,7 @@ import { LIMITS, perUserLimiter } from '../../shared/rateLimit.js';
 import {
   BusinessListQuerySchema,
   CategoryCreateSchema,
+  CategoryDeleteSchema,
   CategoryUpdateSchema,
   CategoryVersionSchema,
   CreateBusinessSchema,
@@ -231,6 +232,17 @@ categoriesRouter.post(
     const id = idOf(req);
     const body = parse(CategoryVersionSchema, req.body);
     res.json(await runCommand(req, (ctx) => service.deactivateCategory(ctx, id, body.version)));
+  })
+);
+
+/** Delete for good (Owner request 2026-12-14); its businesses move to `moveToId`. Same rule as deactivate: Owner + 2FA. */
+categoriesRouter.post(
+  '/:id/delete',
+  guard('category.deactivate'),
+  wrap(async (req, res) => {
+    const id = idOf(req);
+    const body = parse(CategoryDeleteSchema, req.body);
+    res.json(await runCommand(req, (ctx) => service.deleteCategory(ctx, id, body.version, body.moveToId ?? null)));
   })
 );
 
